@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aura Farm: Recess Edition</title>
+<style>
+  :root{
+    --ink:#1d1a2f; --paper:#fffaf0; --hot:#ff4f7b; --lime:#c6ff3d; --sky:#58c4ff; --gold:#ffc83d;
+    --display:"Impact","Haettenschweiler","Arial Narrow Bold",sans-serif;
+    --hand:"Chalkboard SE","Marker Felt","Comic Sans MS",cursive;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#bfe6ff;font-family:var(--hand);color:var(--ink)}
+  #stage{position:fixed;inset:0}
+  .card{background:var(--paper);border:3px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink)}
+  #hud{position:fixed;top:16px;left:16px;padding:12px 16px 14px;width:260px;transform:rotate(-1.2deg)}
+  #hud .lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
+  #aura{font-family:var(--display);font-size:52px;line-height:1;letter-spacing:.02em}
+  #rank{font-family:var(--display);font-size:20px;margin-top:2px}
+  #bar{height:12px;border:2px solid var(--ink);border-radius:8px;margin-top:8px;overflow:hidden;background:#eee}
+  #bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hot),var(--gold));transition:width .3s}
+  #next{font-size:12px;margin-top:4px;opacity:.7}
+  #mult{display:none;margin-top:6px;font-size:13px;background:var(--ink);color:var(--lime);padding:2px 8px;border-radius:6px;width:max-content}
+  #timer{position:fixed;top:16px;right:16px;padding:10px 16px;text-align:right;transform:rotate(1.5deg)}
+  #timer b{font-family:var(--display);font-size:38px;display:block;line-height:1}
+  #timer span{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
+  #keys{position:fixed;top:190px;left:16px;font-size:13px;padding:10px 12px;line-height:1.6;transform:rotate(.8deg)}
+  kbd{display:inline-block;min-width:22px;text-align:center;font-family:var(--display);background:var(--ink);color:var(--paper);border-radius:5px;padding:0 5px;margin-right:3px}
+  #prompt{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);padding:8px 16px;font-size:17px;display:none;white-space:nowrap}
+  #dialog{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);width:min(620px,94vw);padding:16px 18px;display:none}
+  #dialog .who{font-family:var(--display);font-size:24px}
+  #dialog .tag{display:inline-block;font-family:var(--hand);font-size:12px;padding:1px 8px;border-radius:20px;border:2px solid var(--ink);margin-left:8px;vertical-align:middle}
+  #dialog .line{font-size:18px;margin:8px 0 12px;min-height:26px}
+  #opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #opts button{font-family:var(--hand);font-size:15px;text-align:left;padding:9px 11px;border:2px solid var(--ink);border-radius:10px;background:#fff;cursor:pointer;box-shadow:3px 3px 0 var(--ink);transition:transform .08s}
+  #opts button:hover{transform:translate(-1px,-1px);background:var(--lime)}
+  #opts button b{font-family:var(--display);margin-right:6px}
+  .pop{position:fixed;pointer-events:none;font-family:var(--display);font-size:26px;-webkit-text-stroke:1.5px var(--ink);transform:translate(-50%,-50%);white-space:nowrap;text-shadow:3px 3px 0 var(--ink)}
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(191,230,255,.55);backdrop-filter:blur(4px)}
+  .overlay .card{padding:28px 32px;max-width:520px;text-align:center;transform:rotate(-1deg)}
+  .overlay h1{font-family:var(--display);font-size:64px;line-height:.9;margin:0;letter-spacing:.01em}
+  .overlay h1 em{font-style:normal;color:var(--hot);-webkit-text-stroke:2px var(--ink)}
+  .overlay p{font-size:16px;line-height:1.5}
+  .overlay .go{font-family:var(--display);font-size:26px;padding:10px 28px;background:var(--lime);border:3px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--ink);cursor:pointer}
+  .overlay .go:hover{background:var(--gold)}
+  .sticker{display:inline-block;background:var(--gold);border:2px solid var(--ink);padding:2px 10px;border-radius:20px;font-size:13px;transform:rotate(3deg);margin-bottom:10px}
+  #endRank{font-family:var(--display);font-size:34px;color:var(--hot);-webkit-text-stroke:1px var(--ink)}
+  #flash{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-family:var(--display);font-size:46px;color:var(--gold);-webkit-text-stroke:2px var(--ink);text-shadow:4px 4px 0 var(--ink);pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" class="card">
+  <div class="lbl">Aura</div>
+  <div id="aura">0</div>
+  <div id="rank">Background NPC</div>
+  <div id="bar"><i></i></div>
+  <div id="next"></div>
+  <div id="mult">🕶 SHADES ON · x1.5 AURA</div>
+</div>
+<div id="timer" class="card"><span>Recess ends in</span><b id="time">3:00</b></div>
+<div id="keys" class="card">
+  <kbd>WASD</kbd> walk<br>
+  <kbd>Drag</kbd> turn camera<br>
+  <kbd>E</kbd> talk / shoot hoops<br>
+  <kbd>F</kbd> lean on the wall<br>
+  <kbd>1-4</kbd> pick a move
+</div>
+<div id="prompt" class="card"></div>
+<div id="flash"></div>
+
+<div id="dialog" class="card">
+  <div class="who"><span id="dName"></span><span id="dTag" class="tag"></span></div>
+  <div class="line" id="dLine"></div>
+  <div id="opts"></div>
+</div>
+
+<div id="start" class="overlay">
+  <div class="card">
+    <div class="sticker">Recess · 3 minutes</div>
+    <h1>AURA<br><em>FARM</em></h1>
+    <p>Recess just started. Walk the yard, talk to people, and stack up aura before the bell. Read the room: jocks, nerds, artsy kids, the popular crowd, and teachers all want different energy. Rumor says there are shades on a bench somewhere.</p>
+    <button class="go" id="goBtn">STEP OUTSIDE</button>
+  </div>
+</div>
+
+<div id="end" class="overlay" style="display:none">
+  <div class="card">
+    <div class="sticker">🔔 The bell rang</div>
+    <h1>FINAL<br><em id="endAura">0</em></h1>
+    <div id="endRank"></div>
+    <p id="endNote"></p>
+    <button class="go" id="againBtn">RUN IT BACK</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.180.0/build/three.module.js';
+
+const $ = id => document.getElementById(id);
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+$('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe6ff);
+scene.fog = new THREE.Fog(0xbfe6ff, 70, 150);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 300);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8fb36a, 1.15));
+const sun = new THREE.DirectionalLight(0xfff0d0, 2.2);
+sun.position.set(30, 50, 25);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 160 });
+scene.add(sun);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const matCache = {};
+const mat = c => matCache[c] || (matCache[c] = new THREE.MeshLambertMaterial({ color: c }));
+function box(w, h, d, c, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+function textTexture(text, { w = 512, h = 128, bg = '#fff4d6', fg = '#1d1a2f', font = 'bold 70px Impact, sans-serif' } = {}) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
+  g.font = font; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + 4);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ---------- world ----------
+const colliders = [];
+const solid = (x, z, w, d) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+const BOUNDS = { minX: -41, maxX: 41, minZ: -21.3, maxZ: 41 };
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), mat(0x8fd16a));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const path = new THREE.Mesh(new THREE.PlaneGeometry(8, 30), mat(0xe8d9b5));
+path.rotation.x = -Math.PI / 2; path.position.set(0, 0.01, -7); path.receiveShadow = true;
+scene.add(path);
+
+// school building
+box(60, 12, 12, 0xd98660, 0, 6, -28);
+box(62, 1, 13.5, 0x7a3b2a, 0, 12.5, -28);
+for (let i = -5; i <= 5; i++) {
+  for (const y of [4, 8.6]) {
+    if (i === 0 && y === 4) continue;
+    box(3.2, 2.2, 0.15, 0x9fd8ff, i * 5.2, y, -21.95);
+    box(3.6, 0.25, 0.3, 0xfff4d6, i * 5.2, y - 1.2, -21.85);
+  }
+}
+box(5, 5.4, 0.3, 0x5a3a22, 0, 2.7, -21.9);
+box(10, 0.4, 2.4, 0xcfcfcf, 0, 0.2, -20.8);
+const sign = new THREE.Mesh(new THREE.BoxGeometry(16, 1.8, 0.2), [mat(0xfff4d6), mat(0xfff4d6), mat(0xfff4d6), mat(0xfff4d6),
+  new THREE.MeshLambertMaterial({ map: textTexture('AURA HIGH SCHOOL') }), mat(0xfff4d6)]);
+sign.position.set(0, 10.8, -21.85); scene.add(sign);
+const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.2, 24), mat(0xffffff));
+clockFace.rotation.x = Math.PI / 2; clockFace.position.set(0, 7, -21.8); scene.add(clockFace);
+const hand = box(0.12, 0.8, 0.05, 0x1d1a2f, 0, 7.3, -21.65);
+
+// fence
+const fenceC = 0xf2f2f2;
+for (let x = -42; x <= 42; x += 3) { box(0.25, 1.6, 0.25, fenceC, x, 0.8, 42); }
+for (let z = -21; z <= 42; z += 3) { box(0.25, 1.6, 0.25, fenceC, -42, 0.8, z); box(0.25, 1.6, 0.25, fenceC, 42, 0.8, z); }
+box(84, 0.15, 0.15, fenceC, 0, 1.3, 42); box(84, 0.15, 0.15, fenceC, 0, 0.6, 42);
+for (const x of [-42, 42]) { box(0.15, 0.15, 63, fenceC, x, 1.3, 10.5); box(0.15, 0.15, 63, fenceC, x, 0.6, 10.5); }
+
+// trees
+function tree(x, z, s = 1) {
+  box(0.8 * s, 3 * s, 0.8 * s, 0x8a5a33, x, 1.5 * s, z);
+  const top = new THREE.Mesh(new THREE.IcosahedronGeometry(2.4 * s, 0), mat(0x4fae4f));
+  top.position.set(x, 4.2 * s, z); top.castShadow = true; scene.add(top);
+  solid(x, z, 1 * s, 1 * s);
+}
+[[-35, 32], [-37, 4], [-22, 37], [35, 37], [-6, 36], [8, 33], [38, -10], [-38, -14]].forEach(([x, z], i) => tree(x, z, 0.9 + (i % 3) * 0.15));
+
+// benches
+function bench(x, z, rot = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  box(4, 0.25, 1.1, 0x9b6b3d, 0, 0.85, 0, g);
+  box(4, 0.8, 0.2, 0x9b6b3d, 0, 1.4, -0.5, g);
+  for (const lx of [-1.7, 1.7]) box(0.2, 0.85, 1, 0x444444, lx, 0.42, 0, g);
+  solid(x, z, rot ? 1.3 : 4.2, rot ? 4.2 : 1.3);
+}
+bench(-18, -16); bench(-8, -16); bench(10, -16); bench(-30, 18, Math.PI / 2);
+
+// lunch tables
+function table(x, z) {
+  box(5, 0.25, 2.2, 0x3f8fd9, x, 1.1, z);
+  box(5, 0.2, 0.7, 0x3f8fd9, x, 0.6, z - 1.6); box(5, 0.2, 0.7, 0x3f8fd9, x, 0.6, z + 1.6);
+  box(0.3, 1.1, 0.3, 0x333333, x - 2, 0.55, z); box(0.3, 1.1, 0.3, 0x333333, x + 2, 0.55, z);
+  solid(x, z, 5.2, 4.2);
+}
+table(-22, 4); table(-22, 14); table(-12, 24);
+
+// basketball court
+const court = new THREE.Mesh(new THREE.PlaneGeometry(20, 18), mat(0xf07a4a));
+court.rotation.x = -Math.PI / 2; court.position.set(24, 0.02, 15); court.receiveShadow = true; scene.add(court);
+const line = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xffffff)); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.03, z); scene.add(m); };
+line(20, 0.2, 24, 6.1); line(20, 0.2, 24, 23.9); line(0.2, 18, 14.1, 15); line(0.2, 18, 33.9, 15); line(20, 0.2, 24, 15);
+line(5, 0.2, 24, 18.5); line(0.2, 5.4, 21.5, 21.2); line(0.2, 5.4, 26.5, 21.2);
+box(0.35, 4, 0.35, 0x555555, 24, 2, 24.6); solid(24, 24.6, 0.6, 0.6);
+box(3, 1.8, 0.15, 0xffffff, 24, 4, 24.1);
+box(1, 0.7, 0.16, 0xff4f7b, 24, 3.7, 24.05);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.05, 8, 20), mat(0xff6a00));
+rim.rotation.x = Math.PI / 2; rim.position.set(24, 3.3, 23.5); scene.add(rim);
+const HOOP = rim.position.clone();
+
+// clouds
+const clouds = [];
+for (let i = 0; i < 9; i++) {
+  const g = new THREE.Group();
+  for (let j = 0; j < 3; j++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(6 + Math.random() * 4, 2, 4), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    m.position.set(j * 4 - 4, Math.random(), Math.random() * 2);
+    g.add(m);
+  }
+  g.position.set(-90 + Math.random() * 180, 32 + Math.random() * 10, -60 + Math.random() * 100);
+  scene.add(g); clouds.push(g);
+}
+
+// ---------- people ----------
+function limb(w, h, c, x, yTop, parent) {
+  const geo = new THREE.BoxGeometry(w, h, w); geo.translate(0, -h / 2, 0);
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c }));
+  m.position.set(x, yTop, 0); m.castShadow = true; parent.add(m); return m;
+}
+function makePerson(o) {
+  const g = new THREE.Group();
+  const legL = limb(0.36, 0.9, o.pants, -0.2, 0.9, g), legR = limb(0.36, 0.9, o.pants, 0.2, 0.9, g);
+  box(0.9, 1.0, 0.5, o.shirt, 0, 1.4, 0, g);
+  const armL = limb(0.26, 0.9, o.shirt, -0.6, 1.88, g), armR = limb(0.26, 0.9, o.shirt, 0.6, 1.88, g);
+  box(0.7, 0.7, 0.7, o.skin, 0, 2.25, 0, g);
+  box(0.76, 0.24, 0.76, o.hair, 0, 2.66, 0, g);
+  if (o.long) box(0.76, 0.7, 0.2, o.hair, 0, 2.3, -0.3, g);
+  box(0.1, 0.1, 0.02, 0x1d1a2f, -0.15, 2.3, 0.36, g); box(0.1, 0.1, 0.02, 0x1d1a2f, 0.15, 2.3, 0.36, g);
+  const shades = box(0.66, 0.16, 0.06, 0x111111, 0, 2.32, 0.38, g); shades.visible = !!o.shades;
+  scene.add(g);
+  return { g, legL, legR, armL, armR, shades, phase: Math.random() * 6 };
+}
+function animateWalk(p, moving, dt) {
+  p.phase += dt * (moving ? 10 : 0);
+  const s = moving ? Math.sin(p.phase) * 0.6 : 0;
+  p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s; p.armR.rotation.x = s;
+}
+function label(text, color) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(text, { w: 512, h: 96, bg: null, fg: color, font: 'bold 54px "Chalkboard SE","Comic Sans MS",sans-serif' }), depthTest: false }));
+  sp.scale.set(3.6, 0.68, 1); sp.position.y = 3.3; return sp;
+}
+
+// ---------- data ----------
+const TYPES = {
+  jock: { name: 'Jock', color: '#e8462f', hi: ['Yo that was hard. Respect.', 'Bro is HIM.', 'Ayy let\'s gooo!'], lo: ['...what was that, man.', 'Nah bro. Nah.', 'You good? You\'re not good.'], hey: ['Sup.', 'You trying to hoop later?', '*bouncing a ball* What.'] },
+  nerd: { name: 'Nerd', color: '#2f6fe8', hi: ['Okay you are actually so real for that.', 'Finally, someone with taste.', 'Statistically, that was very cool.'], lo: ['That is... empirically cringe.', 'I\'m going back to my book.', 'Please don\'t do that again.'], hey: ['Oh. Hi.', 'Did you also finish the reading?', '*adjusts glasses*'] },
+  artsy: { name: 'Artsy', color: '#9b3fd1', hi: ['Your energy is literally a painting.', 'Oh you GET it.', 'Unique. I love that for you.'], lo: ['That felt very corporate.', 'Hm. Basic.', 'My vibe is ruined.'], hey: ['I\'m sketching the clouds.', 'Hey. Nice shadow.', 'Do you ever just... feel things?'] },
+  popular: { name: 'Popular', color: '#e83f9b', hi: ['Okay wait you\'re actually iconic.', 'Sit with us tomorrow.', 'Slay. Genuinely.'], lo: ['Ew. Who invited you?', 'That was so not it.', 'I\'m telling everyone about this.'], hey: ['Can I help you?', 'Hiii... do I know you?', '*looks you up and down*'] },
+  teacher: { name: 'Teacher', color: '#1f8a5a', hi: ['Well! A model student.', 'I\'ll remember that, kiddo.', 'Extra credit energy.'], lo: ['Detention. I\'m kidding. Mostly.', 'See me after class.', 'I\'m writing that down.'], hey: ['No running in the yard.', 'Enjoying recess?', 'Have you done your homework?'] },
+};
+const MOVES = [
+  { t: '*slow, cool nod*', b: 40, m: { teacher: -10 } },
+  { t: 'Finger guns 👉👉', b: -10, m: { jock: 70, popular: -40 } },
+  { t: 'Start yapping about anime', b: -20, m: { nerd: 110, artsy: 30, popular: -60 } },
+  { t: '"Nice fit. Clean."', b: 30, m: { popular: 60, artsy: 40 } },
+  { t: '"It is what it is."', b: 35, m: {} },
+  { t: 'Laugh way too loud', b: -70, m: { jock: 20 } },
+  { t: 'Walk off mid sentence', b: 40, m: { popular: 50, teacher: -120, nerd: -30 } },
+  { t: 'Challenge them to a 1v1', b: 0, m: { jock: 110, nerd: -40, teacher: -30 } },
+  { t: 'Ask about the homework', b: -20, m: { teacher: 100, nerd: 40, popular: -50 } },
+  { t: 'Recommend an obscure band', b: 0, m: { artsy: 100, jock: -40 } },
+  { t: 'Hit the griddy', b: -30, m: { jock: 60, popular: -60, teacher: -40 } },
+  { t: 'Say nothing. Just vibe.', b: 50, m: { teacher: -20 } },
+  { t: 'Explain your skincare routine', b: -10, m: { popular: 90, jock: -50 } },
+  { t: '"Respectfully, I\'m him."', b: 20, m: { jock: 40, teacher: -60, popular: 30 } },
+  { t: 'Offer them gum', b: 35, m: {} },
+  { t: 'Correct their grammar', b: -60, m: { teacher: 80, nerd: 20 } },
+  { t: 'Compliment their sketchbook', b: 10, m: { artsy: 90, popular: -20 } },
+  { t: 'Trip on nothing, recover smoothly', b: -40, m: { artsy: 40, jock: 30 } },
+];
+const ROSTER = [
+  ['Jayden', 'jock', 0xe8462f, 0x2b2b44, 0xc68642, 0x2a1a10], ['Marcus', 'jock', 0xffffff, 0x1d3b8a, 0x8d5524, 0x111111],
+  ['Tyler', 'jock', 0xf5a623, 0x333333, 0xf1c27d, 0xc9a04a], ['Priya', 'nerd', 0x6fa8ff, 0x555577, 0xa56b46, 0x111111, 1],
+  ['Kenji', 'nerd', 0x7ec8a9, 0x3a3a3a, 0xe0ac69, 0x111111], ['Luna', 'artsy', 0x9b3fd1, 0x222222, 0xf8d9c0, 0x3b2bd6, 1],
+  ['Ava', 'artsy', 0xf7e463, 0x6a4a9c, 0xc68642, 0xd65a8a, 1], ['Chloe', 'popular', 0xff8fc4, 0xffffff, 0xf1c27d, 0xf0d080, 1],
+  ['Devon', 'popular', 0x1d1a2f, 0xd8d8d8, 0x8d5524, 0x111111], ['Zoe', 'popular', 0xff4f7b, 0x89c4ff, 0xe0ac69, 0x5a2a10, 1],
+  ['Mr. Hargrove', 'teacher', 0x9aa57a, 0x4a3c2a, 0xf1c27d, 0x888888], ['Ms. Okafor', 'teacher', 0x2f9f7a, 0x2b2b44, 0x6b4226, 0x1a1a1a, 1],
+];
+const RANKS = [[-Infinity, 'Negative Aura', '#7a8aa0'], [0, 'Background NPC', '#9aa0a6'], [200, 'Kinda Mid', '#58c4ff'],
+  [500, 'Lowkey Cool', '#3fd17a'], [1000, 'Certified Cool', '#ffc83d'], [1800, 'Main Character', '#ff8a3d'], [3000, 'Aura Legend', '#ff4f7b']];
+const rankOf = a => { let r = RANKS[0], i = 0; RANKS.forEach((x, j) => { if (a >= x[0]) { r = x; i = j; } }); return { r, i }; };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// ---------- collision ----------
+function blocked(x, z, r = 0.5) {
+  if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
+  return colliders.some(c => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
+}
+function randomSpot() {
+  for (;;) { const x = -38 + Math.random() * 76, z = -19 + Math.random() * 57; if (!blocked(x, z, 1)) return new THREE.Vector3(x, 0, z); }
+}
+
+// ---------- entities ----------
+const player = makePerson({ shirt: 0x1d1a2f, pants: 0x3f5fa8, skin: 0xe0ac69, hair: 0x111111 });
+const npcs = ROSTER.map(([name, type, shirt, pants, skin, hair, long]) => {
+  const p = makePerson({ shirt, pants, skin, hair, long });
+  p.g.add(label(`${name} · ${TYPES[type].name}`, TYPES[type].color));
+  Object.assign(p, { name, type, target: randomSpot(), wait: Math.random() * 3, lastTalk: -999 });
+  p.g.position.copy(randomSpot());
+  return p;
+});
+
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0 });
+const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.08, 8, 40), ringMat);
+ring.rotation.x = Math.PI / 2; scene.add(ring);
+const sparks = Array.from({ length: 40 }, () => {
+  const m = new THREE. Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true }));
+  m.visible = false; m.userData.life = 0; scene.add(m); return m;
+});
+
+const shadesPick = new THREE.Group();
+box(0.9, 0.22, 0.08, 0x111111, 0, 0, 0, shadesPick); box(0.08, 0.08, 0.6, 0x111111, -0.42, 0.02, -0.3, shadesPick); box(0.08, 0.08, 0.6, 0x111111, 0.42, 0.02, -0.3, shadesPick);
+scene.add(shadesPick);
+
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshLambertMaterial({ color: 0xff7a1a }));
+ball.castShadow = true; ball.visible = false; scene.add(ball);
+
+// ---------- state ----------
+const RECESS = 180;
+let S;
+function reset() {
+  S = { aura: 0, time: RECESS, mult: 1, running: false, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0, best: +(localStorage.getItem('auraBest') || 0), lastRank: 1 };
+  player.g.position.set(0, 0, 8); player.g.rotation.y = Math.PI; player.shades.visible = false;
+  shadesPick.position.set(-18, 1.35, -16); shadesPick.visible = true;
+  npcs.forEach(n => { n.lastTalk = -999; n.g.position.copy(randomSpot()); });
+  $('mult').style.display = 'none';
+  updateHud();
+}
+let camYaw = 0, elapsed = 0;
+
+// ---------- HUD ----------
+function updateHud() {
+  const { r, i } = rankOf(S.aura);
+  $('aura').textContent = Math.round(S.aura);
+  $('aura').style.color = r[2];
+  $('rank').textContent = r[1];
+  const nxt = RANKS[i + 1];
+  if (nxt) {
+    const lo = Math.max(0, r[0] === -Infinity ? -500 : r[0]);
+    $('bar').firstElementChild.style.width = Math.max(0, Math.min(100, (S.aura - lo) / (nxt[0] - lo) * 100)) + '%';
+    $('next').textContent = `${Math.ceil(nxt[0] - S.aura)} to ${nxt[1]}`;
+  } else { $('bar').firstElementChild.style.width = '100%'; $('next').textContent = 'Peak aura. Untouchable.'; }
+  const t = Math.max(0, Math.ceil(S.time));
+  $('time').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  $('time').style.color = t <= 20 ? '#ff4f7b' : '';
+  if (i > S.lastRank) flash(`RANK UP: ${r[1].toUpperCase()}`);
+  S.lastRank = i;
+}
+let flashT;
+function flash(txt) { const f = $('flash'); f.textContent = txt; f.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => f.style.opacity = 0, 1600); }
+const pops = [];
+function pop(text, color, pos) {
+  const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; el.style.color = color;
+  document.body.appendChild(el); pops.push({ el, pos: pos.clone().setY(pos.y + 3.6), life: 1.4 });
+}
+function gain(delta, pos, label) {
+  const d = Math.round(delta > 0 ? delta * S.mult : delta);
+  S.aura += d;
+  pop(`${d > 0 ? '+' : ''}${d} AURA${label ? ' · ' + label : ''}`, d > 0 ? '#c6ff3d' : '#ff4f7b', pos || player.g.position);
+  if (d > 0) for (let k = 0; k < Math.min(20, d / 6); k++) spawnSpark();
+  updateHud();
+}
+function spawnSpark() {
+  const s = sparks.find(x => !x.visible); if (!s) return;
+  const a = Math.random() * 6.28, r = 0.6 + Math.random() * 0.8;
+  s.position.set(player.g.position.x + Math.cos(a) * r, 0.3 + Math.random(), player.g.position.z + Math.sin(a) * r);
+  s.material.color.set(rankOf(S.aura).r[2]); s.visible = true; s.userData.life = 1;
+}
+
+// ---------- dialog ----------
+function openDialog(n) {
+  S.dialog = n; S.leaning = false;
+  n.g.rotation.y = Math.atan2(player.g.position.x - n.g.position.x, player.g.position.z - n.g.position.z);
+  $('dName').textContent = n.name;
+  const T = TYPES[n.type];
+  $('dTag').textContent = T.name; $('dTag').style.background = T.color; $('dTag').style.color = '#fff';
+  $('dLine').textContent = `"${pick(T.hey)}"`;
+  const opts = [...MOVES].sort(() => Math.random() - 0.5).slice(0, 4);
+  $('opts').innerHTML = '';
+  opts.forEach((o, i) => {
+    const b = document.createElement('button'); b.innerHTML = `<b>${i + 1}</b>${o.t}`;
+    b.onclick = () => choose(o); $('opts').appendChild(b);
+  });
+  S.opts = opts;
+  $('dialog').style.display = 'block'; $('prompt').style.display = 'none';
+}
+function choose(o) {
+  const n = S.dialog; if (!n || S.answered) return;
+  S.answered = true;
+  const d = o.b + (o.m[n.type] || 0) + Math.round((Math.random() - 0.5) * 20);
+  const T = TYPES[n.type];
+  $('dLine').textContent = `"${pick(d >= 0 ? T.hi : T.lo)}"`;
+  $('opts').innerHTML = `<div style="grid-column:1/-1;opacity:.6;font-size:13px">You: ${o.t}</div>`;
+  n.lastTalk = elapsed;
+  gain(d, n.g.position);
+  setTimeout(closeDialog, 1500);
+}
+function closeDialog() { S.dialog = null; S.answered = false; $('dialog').style.display = 'none'; }
+
+// ---------- interactions ----------
+function nearestNpc() {
+  let best = null, bd = 3.2;
+  npcs.forEach(n => { const d = n.g.position.distanceTo(player.g.position); if (d < bd) { bd = d; best = n; } });
+  return best;
+}
+const nearHoop = () => Math.hypot(player.g.position.x - HOOP.x, player.g.position.z - HOOP.z) < 7 && player.g.position.z < HOOP.z;
+const nearWall = () => player.g.position.z < -19.6 && Math.abs(player.g.position.x) < 29 && Math.abs(player.g.position.x) > 3;
+
+function interact() {
+  if (!S.running || S.dialog) return;
+  const n = nearestNpc();
+  if (n) {
+    if (elapsed - n.lastTalk < 25) {
+      n.lastTalk = elapsed;
+      pop('"Bro we JUST talked."', '#fff', n.g.position);
+      return gain(-35, player.g.position, 'clingy');
+    }
+    return openDialog(n);
+  }
+  if (nearHoop() && !S.shot && S.shotCd <= 0) shoot();
+}
+function shoot() {
+  const from = player.g.position.clone().setY(2.2);
+  const dist = Math.hypot(from.x - HOOP.x, from.z - HOOP.z);
+  const make = Math.random() < Math.max(0.2, 0.75 - dist * 0.07);
+  const to = HOOP.clone();
+  if (!make) to.add(new THREE.Vector3((Math.random() - 0.5) * 2.2, 0.3, -0.5));
+  const watchers = npcs.filter(n => n.g.position.distanceTo(player.g.position) < 14).length;
+  S.shot = { from, to, t: 0, make, dist, watchers };
+  ball.visible = true; ball.position.copy(from);
+  player.g.rotation.y = Math.atan2(HOOP.x - from.x, HOOP.z - from.z);
+}
+function toggleLean() {
+  if (!S.running || S.dialog) return;
+  if (S.leaning) { S.leaning = false; return; }
+  if (!nearWall()) return pop('Find the school wall to lean on', '#fff', player.g.position);
+  S.leaning = true; player.g.position.z = -21.2; player.g.rotation.y = 0;
+}
+
+// ---------- input ----------
+const keys = {};
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if (k === 'e') interact();
+  if (k === 'f') toggleLean();
+  if (S.dialog && ! S.answered && '1234'.includes(k)) choose(S.opts[+k - 1]);
+  if (k === 'escape' && S.dialog && !S.answered) closeDialog();
+});
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', e => drag = e.clientX);
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => { if (drag !== null) { camYaw -= (e.clientX - drag) * 0.006; drag = e.clientX; } });
+
+// ---------- loop ----------
+const clk = new THREE.Clock();
+const camPos = new THREE.Vector3(0, 10, 22);
+let lastSec = -1;
+function tick() {
+  const dt = Math.min(clk.getDelta(), 0.05);
+  elapsed += dt;
+  const P = player.g.position;
+
+  if (S.running) {
+    S.time -= dt;
+    if (S.time <= 0) end();
+    S.shotCd -= dt;
+
+    let f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
+    let r = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
+    if (S.dialog || S.shot) f = r = 0;
+    const moving = f || r;
+    if (moving && S.leaning) S.leaning = false;
+    if (moving) {
+      const sp = (keys.shift ? 11 : 7) * dt, l = Math.hypot(f, r);
+      const dx = (-Math.sin(camYaw) * f + Math.cos(camYaw) * r) / l * sp;
+      const dz = (-Math.cos(camYaw) * f - Math.sin(camYaw) * r) / l * sp;
+      if (!blocked(P.x + dx, P.z)) P.x += dx;
+      if (!blocked(P.x, P.z + dz)) P.z += dz;
+      player.g.rotation.y = Math.atan2(dx, dz);
+    }
+    animateWalk(player, moving, dt);
+
+    if (S.leaning) {
+      player.armL.rotation.x = player.armR.rotation.x = -0.4;
+      player.armL.rotation.z = 0.5; player.armR.rotation.z = -0.5;
+      player.legR.rotation.x = -0.5; player.g.rotation.x = -0.12;
+      S.leanTick += dt;
+      if (S.leanTick > 1.5) {
+        S.leanTick = 0;
+        const w = npcs.filter(n => n.g.position.distanceTo(P) < 16).length;
+        if (w) gain(w * 8, P, `${w} watching`); else pop('nobody\'s watching...', '#fff', P);
+      }
+    } else { player.armL.rotation.z = player.armR.rotation.z = 0; player.g.rotation.x = 0; }
+
+    if (shadesPick.visible && P.distanceTo(shadesPick.position.clone().setY(0)) < 1.8) {
+      shadesPick.visible = false; player.shades.visible = true; S.mult = 1.5;
+      $('mult').style.display = 'block'; flash('🕶 SHADES ACQUIRED'); gain(60, P, 'drip');
+    }
+
+    if (S.shot) {
+      const s = S.shot; s.t += dt / 0.9;
+      const t = Math.min(s.t, 1);
+      ball.position.lerpVectors(s.from, s.to, t); ball.position.y += Math.sin(t * Math.PI) * (2 + s.dist * 0.25);
+      if (s.t >= 1 && !s.done) {
+        s.done = true;
+        if (s.make) gain(80 + s.watchers * 25, P, s.watchers ? `SWISH · ${s.watchers} saw it` : 'SWISH');
+        else gain(-40 - s.watchers * 15, P, s.watchers ? `BRICK · ${s.watchers} saw it` : 'BRICK');
+      }
+      if (s.t > 1) ball.position.y = Math.max(0.28, s.to.y - (s.t - 1) * 9);
+      if (s.t > 1.5) { ball.visible = false; S.shot = null; S.shotCd = 1.2; }
+    }
+
+    let msg = '';
+    if (!S.dialog) {
+      const n = nearestNpc();
+      if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}`;
+      else if (nearHoop() && !S.shot) msg = '<kbd>E</kbd> shoot your shot (crowds boost the payout)';
+      else if (S.leaning) msg = 'Leaning. Farming aura from anyone watching. Move to stop.';
+      else if (nearWall()) msg = '<kbd>F</kbd> lean on the wall coolly';
+    }
+    $('prompt').innerHTML = msg; $('prompt').style.display = msg ? 'block' : 'none';
+  }
+
+  npcs.forEach(n => {
+    const pos = n.g.position; let moving = false;
+    if (S.dialog !== n) {
+      if (n.wait > 0) n.wait -= dt;
+      else {
+        const to = n.target.clone().sub(pos); to.y = 0; const d = to.length();
+        if (d < 0.5) { n.wait = 1 + Math.random() * 4; n.target = randomSpot(); }
+        else {
+          to.normalize().multiplyScalar(2.2 * dt);
+          const nx = pos.x + to.x, nz = pos.z + to.z;
+          if (blocked(nx, nz) || Math.hypot(nx - P.x, nz - P.z) < 1) { n.target = randomSpot(); n.wait = 0.5; }
+          else { pos.x = nx; pos.z = nz; n.g.rotation.y = Math.atan2(to.x, to.z); moving = true; }
+        }
+      }
+    }
+    animateWalk(n, moving, dt);
+  });
+
+  ring.position.set(P.x, 0.08, P.z); ring.rotation.z += dt * 1.5;
+  ringMat.color.set(rankOf(S.aura).r[2]);
+  ringMat.opacity = S.aura > 0 ? Math.min(0.9, 0.15 + S.aura / 2000) : 0;
+  ring.scale.setScalar(1 + Math.min(1.2, Math.max(0, S.aura) / 2500) + Math.sin(elapsed * 3) * 0.05);
+  if (S.aura > 400 && Math.random() < S.aura / 8000) spawnSpark();
+  sparks.forEach(s => { if (!s.visible) return; s.userData.life -= dt; s.position.y += dt * 2; s.rotation.y += dt * 4; s.material.opacity = s.userData.life; if (s.userData.life <= 0) s.visible = false; });
+
+  shadesPick.rotation.y += dt * 2; shadesPick.position.y = 1.35 + Math.sin(elapsed * 3) * 0.15;
+  clouds.forEach(c => { c.position.x += dt * 1.2; if (c.position.x > 100) c.position.x = -100; });
+  hand.rotation.z = -elapsed * 0.5;
+
+  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * 14, 9, P.z + Math.cos(camYaw) * 14);
+  camPos.lerp(want, 1 - Math.pow(0.001, dt));
+  camera.position.copy(camPos); camera.lookAt(P.x, 1.6, P.z);
+
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.life -= dt; p.pos.y += dt * 1.2;
+    const v = p.pos.clone().project(camera);
+    p.el.style.left = (v.x + 1) / 2 * innerWidth + 'px'; p.el.style.top = (1 - v.y) / 2 * innerHeight + 'px';
+    p.el.style.opacity = Math.min(1, p.life * 1.5);
+    if (p.life <= 0) { p.el.remove(); pops.splice(i, 1); }
+  }
+
+  if (S.running) { const s = Math.ceil(S.time); if (s !== lastSec) { lastSec = s; updateHud(); } }
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+function end() {
+  S.running = false; S.time = 0; closeDialog(); $('prompt').style.display = 'none';
+  const { r } = rankOf(S.aura);
+  const best = Math.max(S.best, Math.round(S.aura)); localStorage.setItem('auraBest', best);
+  $('endAura').textContent = Math.round(S.aura);
+  $('endRank').textContent = r[1];
+  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this recess for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Best run: ${best}.`;
+  $('end').style.display = 'flex';
+}
+
+$('goBtn').onclick = () => { $('start').style.display = 'none'; S.running = true; clk.getDelta(); };
+$('againBtn').onclick = () => { $('end').style.display = 'none'; reset(); S.running = true; };
+reset();
+tick();
+</script>
+</body>
+</html>
