@@ -76,6 +76,9 @@
   #board ol{margin:4px 0 0;padding-left:22px}
   .dim{opacity:.6}
   #announce{position:fixed;top:16px;left:50%;transform:translateX(-50%) rotate(-.5deg);max-width:min(520px,46vw);padding:8px 14px;background:var(--gold);font-size:15px;display:none;z-index:5;text-align:center}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:4;display:none;box-shadow:inset 0 0 180px 70px rgba(255,0,0,.6);animation:godPulse .9s ease-in-out infinite}
+  @keyframes godPulse{0%,100%{opacity:.3}50%{opacity:1}}
+  #godTag{position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:5;display:none;padding:6px 14px;background:#d10f1f;color:#fff;font-family:var(--display);font-size:18px;letter-spacing:.04em;border:3px solid var(--ink);border-radius:10px;box-shadow:4px 4px 0 var(--ink);white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
   #admin{position:fixed;right:16px;top:110px;width:320px;max-height:calc(100vh - 190px);overflow:auto;padding:12px 14px;display:none;z-index:20;font-size:13px}
   #admin .ah{font-family:var(--display);font-size:20px;display:flex;justify-content:space-between;align-items:center}
   #admin .asec{border-top:2px dashed #ccc;padding:8px 0}
@@ -117,12 +120,16 @@
 <div id="prompt" class="card"></div>
 <div id="flash"></div>
 <div id="announce" class="card"></div>
+<div id="vignette"></div>
+<div id="godTag"></div>
 
 <div id="admin" class="card">
   <div class="ah">ADMIN <button id="aClose">×</button></div>
   <div class="asec"><b>Announcement</b><input id="aText" maxlength="200" placeholder="message for everyone" style="width:100%"><button data-a="announce">Post</button><button data-a="clear">Clear</button></div>
   <div class="asec"><b>Abilities</b><button data-a="laser" id="bLaser">👁 Laser eyes (L)</button><button data-a="fly" id="bFly">🕊 Levitate (V)</button>
-    <div class="dim">Lasers knock back anyone in front of you, players and NPCs.</div></div>
+    <div class="dim">Hold Shift and move the mouse to aim. Lasers knock back anyone they hit, players and NPCs.</div></div>
+  <div class="asec"><b>God mode</b><div class="dim">Makes the person picked in "Who" below a giant with laser eyes, flying and grab powers. Everyone's screen flashes red until you end it.</div>
+    <button data-a="god">⚡ Make them a god</button><button data-a="ungod">End god mode</button></div>
   <div class="asec"><b>Size</b>Who <select id="aTarget"></select><br>
     W <input id="aW" type="range" min="0.2" max="4" step="0.1" value="1"> H <input id="aH" type="range" min="0.2" max="4" step="0.1" value="1"> <span id="aWH">1 × 1</span><br>
     <button data-a="scale">Apply</button><button data-a="scaleReset">Reset everyone to normal</button></div>
@@ -190,7 +197,7 @@ const SERVER_URL = 'https://farmaura.managebac.workers.dev';
 const SERVER = (window.__auraServer || SERVER_URL).trim().replace(/\/$/, '');
 const NET = { token: localStorage.getItem('auraToken'), ws: null, id: null, role: 'player', online: false, acct: null,
   remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, sendT: 0, statT: 0, rtcT: 0, lastStats: '',
-  fx: { laser: false, fly: false } };
+  fx: { laser: false, fly: false }, god: null, isGod: false, offset: 0 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- renderer / scene ----------
@@ -235,11 +242,17 @@ function textTexture(text, { w = 512, h = 128, bg = '#fff4d6', fg = '#1d1a2f', f
   const g = c.getContext('2d');
   if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
   g.font = font; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, w / 2, h / 2 + 4);
+  // shrink the font until every line fits, so long usernames never get cut off
+  const lines = String(text).split('\n'), lh = h / lines.length;
+  let size = parseInt(font.match(/(\d+)px/)[1], 10);
+  const widest = () => Math.max(...lines.map(l => g.measureText(l).width));
+  while (size > 12 && (widest() > w - 24 || size > lh * 0.8)) { size -= 2; g.font = font.replace(/\d+px/, size + 'px'); }
+  lines.forEach((l, i) => g.fillText(l, w / 2, lh * i + lh / 2 + 4));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
 
 // ---------- world ----------
 const colliders = [];
@@ -371,14 +384,15 @@ function makePerson(o) {
 const LASER_LEN = 16;
 const laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.85 });
 function makeLasers(g) {
-  const grp = new THREE.Group(); grp.visible = false;
+  const grp = new THREE.Group(); grp.visible = false; grp.position.set(0, 2.3, 0.37); grp.rotation.order = 'YXZ';
   for (const x of [-0.15, 0.15]) {
     const geo = new THREE.BoxGeometry(0.07, 0.07, LASER_LEN); geo.translate(0, 0, LASER_LEN / 2);
-    const m = new THREE.Mesh(geo, laserMat); m.position.set(x, 2.3, 0.37); grp.add(m);
+    const m = new THREE.Mesh(geo, laserMat); m.position.set(x, 0, 0); grp.add(m);
   }
   g.add(grp); return grp;
 }
 function applyFx(o, fx) { o.fx = { laser: !!fx.laser, fly: !!fx.fly }; o.lasers.visible = o.fx.laser; }
+function aimRemote(r, la) { if (Array.isArray(la)) r.lasers.rotation.set(+la[0] || 0, +la[1] || 0, 0); else r.lasers.rotation.set(0, 0, 0); }
 function flickerLasers(o) { if (o.lasers.visible) o.lasers.children.forEach(b => b.scale.x = b.scale.y = 0.6 + Math.random() * 0.9); }
 function animateWalk(p, moving, dt) {
   p.phase += dt * (moving ? 10 : 0);
@@ -386,8 +400,9 @@ function animateWalk(p, moving, dt) {
   p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s; p.armR.rotation.x = s;
 }
 function label(text, color) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(text, { w: 512, h: 96, bg: null, fg: color, font: 'bold 54px "Chalkboard SE","Comic Sans MS",sans-serif' }), depthTest: false }));
-  sp.scale.set(3.6, 0.68, 1); sp.position.y = 3.3; return sp;
+  const n = String(text).split('\n').length;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(text, { w: 512, h: 96 * n, bg: null, fg: color, font: 'bold 54px "Chalkboard SE","Comic Sans MS",sans-serif' }), depthTest: false }));
+  sp.scale.set(3.6, 0.68 * n, 1); sp.position.y = 3.3 + 0.34 * (n - 1); return sp;
 }
 
 // ---------- data ----------
@@ -640,9 +655,9 @@ addEventListener('keydown', e => {
   if (k === 'e') interact();
   if (k === 'f') toggleLean();
   if (k === '`' && NET.role === 'admin') { const a = $('admin'); a.style.display = a.style.display === 'block' ? 'none' : 'block'; refreshAdmin(); }
-  if (k === 'g' && NET.role === 'admin') adminGrab();
-  if (k === 'l' && NET.role === 'admin') setFx('laser');
-  if (k === 'v' && NET.role === 'admin') setFx('fly');
+  if (k === 'g' && canPower()) adminGrab();
+  if (k === 'l' && canPower()) setFx('laser');
+  if (k === 'v' && canPower()) setFx('fly');
   if (S.dialog && !S.answered && '1234'.includes(k)) choose(S.opts[+k - 1]);
   if (k === 'escape' && S.dialog && !S.answered) closeDialog();
 });
@@ -655,6 +670,9 @@ addEventListener('pointermove', e => { if (drag !== null) { camYaw -= (e.clientX
 
 // ---------- loop ----------
 const clk = new THREE.Clock();
+const mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let mouseSeen = false;
+addEventListener('pointermove', e => { mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); mouseSeen = true; });
 const camPos = new THREE.Vector3(0, 10, 22);
 let lastSec = -1, movingNow = false;
 function tick() {
@@ -663,7 +681,7 @@ function tick() {
   const P = player.g.position;
 
   if (S.running) {
-    S.time -= dt;
+    S.time = (S.endAt - Date.now()) / 1000; // real clock, keeps running while the tab is in the background
     if (S.time <= 0) end();
     S.shotCd -= dt;
 
@@ -726,8 +744,23 @@ function tick() {
     } else if (P.y > 0 && !S.busy && !NET.carried) P.y = Math.max(0, P.y - dt * 6);
     if (NET.fx.laser) {
       flickerLasers(player);
-      const ry = player.g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry), L = LASER_LEN * player.g.scale.z;
-      const hit = o => { const dx = o.g.position.x - P.x, dz = o.g.position.z - P.z, t = dx * fx + dz * fz; return t > 0.5 && t < L && Math.abs(dx * fz - dz * fx) < 0.9; };
+      const s = player.g.scale, L = LASER_LEN * s.z;
+      let yaw = player.g.rotation.y, maxT = L;
+      player.lasers.rotation.set(0, 0, 0);
+      // hold Shift to aim at the mouse cursor
+      if (keys.shift && mouseSeen) {
+        ray.setFromCamera(mouse, camera);
+        const spot = new THREE.Vector3(), eye = new THREE.Vector3();
+        if (ray.ray.intersectPlane(groundPlane, spot)) {
+          player.lasers.getWorldPosition(eye);
+          const dx = spot.x - eye.x, dz = spot.z - eye.z, horiz = Math.hypot(dx, dz);
+          yaw = Math.atan2(dx, dz);
+          player.lasers.rotation.set(Math.atan2(eye.y - spot.y, horiz), yaw - player.g.rotation.y, 0);
+          maxT = Math.min(L, horiz + 1.5);
+        }
+      }
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), wide = 0.9 * s.x;
+      const hit = o => { const dx = o.g.position.x - P.x, dz = o.g.position.z - P.z, t = dx * fx + dz * fz; return t > 0.5 && t < maxT && Math.abs(dx * fz - dz * fx) < wide; };
       npcs.forEach(n => { if (!(n.zapT > 0) && S.dialog !== n && hit(n)) zapNpc(n, fx, fz); });
       NET.remotes.forEach(r => {
         if (elapsed - (r.lastZap || 0) > 1.2 && hit(r)) { r.lastZap = elapsed; send({ t: 'admin', op: 'zap', name: r.name, x: +P.x.toFixed(2), z: +P.z.toFixed(2) }); pop('⚡ ZAP', '#ff2a2a', r.g.position); }
@@ -817,6 +850,7 @@ function tick() {
     if (NET.sendT > 0.1 && !NET.carried) {
       NET.sendT = 0;
       const m = { t: 'pos', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), ry: +player.g.rotation.y.toFixed(2), anim: movingNow ? 1 : 0 };
+      if (NET.fx.laser) m.la = [+player.lasers.rotation.x.toFixed(2), +player.lasers.rotation.y.toFixed(2)];
       toPeers(m);
       // only players we can't reach directly go through Cloudflare (plus the admin while carrying someone)
       if (relay.length || NET.carrying) send({ ...m, to: relay });
@@ -844,9 +878,10 @@ function tick() {
   clouds.forEach(c => { c.position.x += dt * 1.2; if (c.position.x > 100) c.position.x = -100; });
   hand.rotation.z = -elapsed * 0.5;
 
-  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * 14, 9 + P.y, P.z + Math.cos(camYaw) * 14);
+  const cz = Math.max(1, player.g.scale.y * 0.75); // pull the camera back for giants
+  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * 14 * cz, 9 * cz + P.y, P.z + Math.cos(camYaw) * 14 * cz);
   camPos.lerp(want, 1 - Math.pow(0.001, dt));
-  camera.position.copy(camPos); camera.lookAt(P.x, 1.6 + P.y, P.z);
+  camera.position.copy(camPos); camera.lookAt(P.x, 1.6 * cz + P.y, P.z);
 
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.life -= dt; p.pos.y += dt * 1.2;
@@ -867,9 +902,10 @@ function end() {
   const best = Math.max(S.best, Math.round(S.aura));
   if (!NET.online) localStorage.setItem('auraBest', best);
   renderBoard(null);
-  if (NET.online) api('/api/score', { aura: Math.round(S.aura) })
-    .then(j => { NET.acct.best = j.best; return api('/api/leaderboard'); })
-    .then(j => renderBoard(j.top)).catch(() => renderBoard([]));
+  if (NET.online) {
+    if (S.runOk && NET.ws && NET.ws.readyState === 1) send({ t: 'score', aura: Math.round(S.aura) });
+    else renderBoard([], 'Score not saved: you weren\'t connected to the server when recess started.');
+  }
   $('endAura').textContent = Math.round(S.aura);
   $('endRank').textContent = `${r[1]} · Looks Lv ${S.lvl}`;
   $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this recess for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Face card: ${LOOKS[S.lvl - 1]}. Best run: ${best}.`;
@@ -917,7 +953,7 @@ function applyPending() {
   const p = JSON.parse(localStorage.getItem('auraPending') || 'null'); if (!p) return;
   localStorage.removeItem('auraPending');
   if (p.aura) S.aura += p.aura;
-  if (p.time) S.time += p.time;
+  if (p.time) S.bonusTime = p.time;
   if (p.shades) { shadesPick.visible = false; player.shades.visible = true; S.mult = 1.5; }
   if (p.looks) addLooks(p.looks, 'daily');
   flash(`🎁 DAILY: ${p.label.toUpperCase()}`);
@@ -982,12 +1018,12 @@ async function onRtc(from, data) {
 }
 function onPeer(id, m) {
   const r = NET.remotes.get(id); if (!r) return;
-  if (m.t === 'pos') Object.assign(r, { tx: m.x, ty: Math.max(0, Math.min(30, +m.y || 0)), tz: m.z, ry: m.ry, anim: m.anim });
+  if (m.t === 'pos') { Object.assign(r, { tx: m.x, ty: Math.max(0, Math.min(30, +m.y || 0)), tz: m.z, ry: m.ry, anim: m.anim }); aimRemote(r, m.la); }
   if (m.t === 'stats') setRemoteLabel(r, m.aura);
 }
 function setRemoteLabel(r, aura) {
   if (r.tag) { r.g.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); }
-  r.tag = label(`${r.name} · ${Math.round(aura)} aura`, '#1d1a2f'); r.g.add(r.tag);
+  r.tag = label(`${r.name}\n${Math.round(aura)} aura`, '#1d1a2f'); r.g.add(r.tag);
 }
 function removeRemote(id) { const r = NET.remotes.get(id); if (!r) return; closePeer(r); scene.remove(r.g); NET.remotes.delete(id); if (NET.carrying === r.name) NET.carrying = null; refreshAdmin(); }
 const scaleFor = id => NET.scales[id] || NET.scales['*'] || { w: 1, h: 1 };
@@ -1017,7 +1053,7 @@ function connectWS() {
 }
 function onNet(m) {
   if (m.t === 'welcome') {
-    NET.id = m.id; NET.role = m.role; NET.scales = m.scales || {};    m.players.forEach(addRemote); applyScales(); announce(m.announcement);
+    NET.id = m.id; NET.role = m.role; NET.scales = m.scales || {};    m.players.forEach(addRemote); applyScales(); announce(m.announcement); setGod(m.god);
     if (NET.role === 'admin') {
       flash('ADMIN · PRESS ` FOR THE PANEL'); refreshAdmin();
       if (NET.fx.laser || NET.fx.fly) send({ t: 'admin', op: 'fx', ...NET.fx });
@@ -1028,7 +1064,7 @@ function onNet(m) {
   if (m.t === 'leave') removeRemote(m.id);
   if (m.t === 'pos') {
     if (m.id === NET.id) { if (m.forced) player.g.position.set(m.x, m.y, m.z); return; }
-    const r = NET.remotes.get(m.id); if (r) Object.assign(r, { tx: m.x, ty: m.y || 0, tz: m.z, ry: m.ry, anim: m.anim });
+    const r = NET.remotes.get(m.id); if (r) { Object.assign(r, { tx: m.x, ty: m.y || 0, tz: m.z, ry: m.ry, anim: m.anim }); aimRemote(r, m.la); }
   }
   if (m.t === 'stats') { const r = NET.remotes.get(m.id); if (r) setRemoteLabel(r, m.aura); }
   if (m.t === 'scale') { if (m.id === '*') NET.scales = { '*': { w: m.w, h: m.h } }; else NET.scales[m.id] = { w: m.w, h: m.h }; applyScales(); }
@@ -1042,7 +1078,14 @@ function onNet(m) {
     $('login').style.display = 'flex'; $('loginErr').textContent = 'This account has been banned from the yard.';
   }
   if (m.t === 'adminMsg') $('aLog').textContent = m.text;
-  if (m.t === 'fx' && m.id !== NET.id) { const r = NET.remotes.get(m.id); if (r) applyFx(r, m); }
+  if (m.t === 'fx') {
+    if (m.id === NET.id) { NET.fx = { laser: !!m.laser, fly: !!m.fly }; applyFx(player, NET.fx); refreshAdmin(); }
+    else { const r = NET.remotes.get(m.id); if (r) applyFx(r, m); }
+  }
+  if (m.t === 'god') setGod(m.id ? m : null);
+  if (m.t === 'run') { NET.offset = m.now - Date.now(); S.endAt = m.end - NET.offset; S.runOk = true; }
+  if (m.t === 'scoreOk') { if (NET.acct) NET.acct.best = m.best; api('/api/leaderboard').then(j => renderBoard(j.top)).catch(() => renderBoard([])); }
+  if (m.t === 'scoreBad') renderBoard([], m.reason);
   if (m.t === 'zapped') {
     const P = player.g.position, dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz) || 1;
     for (let i = 0; i < 10; i++) { const nx = P.x + dx / d * 0.5, nz = P.z + dz / d * 0.5; if (blocked(nx, nz)) break; P.x = nx; P.z = nz; }
@@ -1064,6 +1107,15 @@ function refreshAdmin() {
     <button data-a="give" data-n="${esc(n)}">Gift</button><button data-a="reset" data-n="${esc(n)}">Reset</button>
     <button data-a="ban" data-n="${esc(n)}">Ban</button></div>`).join('') : '<div class="dim">Nobody else is online right now.</div>';
 }
+function setGod(g) {
+  const was = NET.isGod; NET.god = g || null; NET.isGod = !!g && g.id === NET.id;
+  $('vignette').style.display = g ? 'block' : 'none';
+  $('godTag').style.display = g ? 'block' : 'none';
+  if (g) $('godTag').textContent = NET.isGod ? '⚡ YOU ARE A GOD · L lasers · Shift + mouse to aim · V fly · G grab' : `⚠ GOD MODE · ${g.name} can do anything`;
+  if (NET.isGod && !was) flash('⚡ YOU HAVE BEEN MADE A GOD');
+  if (was && !NET.isGod && NET.role !== 'admin') { NET.fx = { laser: false, fly: false }; applyFx(player, NET.fx); NET.carrying = null; }
+}
+const canPower = () => NET.role === 'admin' || NET.isGod;
 function setFx(k) {
   NET.fx[k] = !NET.fx[k]; applyFx(player, NET.fx);
   send({ t: 'admin', op: 'fx', ...NET.fx });
@@ -1100,6 +1152,8 @@ $('admin').addEventListener('click', e => {
   if (a === 'ban' && n && confirm(`Ban ${n}?`)) adm('ban', { name: n });
   if (a === 'unban' && n) adm('unban', { name: n });
   if (a === 'laser' || a === 'fly') setFx(a);
+  if (a === 'god') { const t = $('aTarget').value; if (t === '*') $('aLog').textContent = 'Pick one person in "Who" first.'; else adm('god', { name: t }); }
+  if (a === 'ungod') adm('ungod');
   refreshAdmin();
 });
 $('aClose').onclick = () => $('admin').style.display = 'none';
@@ -1107,8 +1161,9 @@ $('aGhost').onchange = e => send({ t: 'admin', op: 'ghost', on: e.target.checked
 const showWH = () => $('aWH').textContent = `${$('aW').value} × ${$('aH').value}`;
 $('aW').oninput = showWH; $('aH').oninput = showWH;
 
-function renderBoard(top) {
+function renderBoard(top, note) {
   const b = $('board');
+  if (note) { b.innerHTML = `<span class="dim">${esc(note)}</span>`; return; }
   if (!NET.online) { b.innerHTML = SERVER ? '<span class="dim">Log in to get on the leaderboard.</span>' : ''; return; }
   if (!top) { b.innerHTML = '<span class="dim">Loading leaderboard...</span>'; return; }
   b.innerHTML = top.length ? `<b>🏆 Leaderboard</b><ol>${top.map(r => `<li>${esc(r.username)} · ${r.best}</li>`).join('')}</ol>` : '<span class="dim">No scores yet.</span>';
@@ -1145,8 +1200,17 @@ async function boot() {
   $('login').style.display = 'flex';
 }
 
-$('goBtn').onclick = () => { $('start').style.display = 'none'; S.running = true; applyPending(); NET.gifts.splice(0).forEach(applyGift); clk.getDelta(); };
-$('againBtn').onclick = () => { $('end').style.display = 'none'; reset(); applyScales(); S.running = true; applyPending(); NET.gifts.splice(0).forEach(applyGift); };
+// the server stamps when each recess starts, so nobody can pause or stretch their timer
+function startRun() {
+  reset(); applyScales(); S.running = true;
+  applyPending(); NET.gifts.splice(0).forEach(applyGift);
+  const dur = RECESS + (S.bonusTime || 0);
+  S.endAt = Date.now() + dur * 1000; S.time = dur; S.runOk = false;
+  send({ t: 'runStart', dur });
+  clk.getDelta(); updateHud();
+}
+$('goBtn').onclick = () => { $('start').style.display = 'none'; startRun(); };
+$('againBtn').onclick = () => { $('end').style.display = 'none'; startRun(); };
 reset();
 renderDaily();
 tick();
