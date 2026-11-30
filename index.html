@@ -121,6 +121,8 @@
 <div id="admin" class="card">
   <div class="ah">ADMIN <button id="aClose">×</button></div>
   <div class="asec"><b>Announcement</b><input id="aText" maxlength="200" placeholder="message for everyone" style="width:100%"><button data-a="announce">Post</button><button data-a="clear">Clear</button></div>
+  <div class="asec"><b>Abilities</b><button data-a="laser" id="bLaser">👁 Laser eyes (L)</button><button data-a="fly" id="bFly">🕊 Levitate (V)</button>
+    <div class="dim">Lasers knock back anyone in front of you, players and NPCs.</div></div>
   <div class="asec"><b>Size</b>Who <select id="aTarget"></select><br>
     W <input id="aW" type="range" min="0.2" max="4" step="0.1" value="1"> H <input id="aH" type="range" min="0.2" max="4" step="0.1" value="1"> <span id="aWH">1 × 1</span><br>
     <button data-a="scale">Apply</button><button data-a="scaleReset">Reset everyone to normal</button></div>
@@ -187,7 +189,8 @@ const $ = id => document.getElementById(id);
 const SERVER_URL = 'https://farmaura.managebac.workers.dev';
 const SERVER = (window.__auraServer || SERVER_URL).trim().replace(/\/$/, '');
 const NET = { token: localStorage.getItem('auraToken'), ws: null, id: null, role: 'player', online: false, acct: null,
-  remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, sendT: 0, statT: 0, rtcT: 0, lastStats: '' };
+  remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, sendT: 0, statT: 0, rtcT: 0, lastStats: '',
+  fx: { laser: false, fly: false } };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- renderer / scene ----------
@@ -365,6 +368,18 @@ function makePerson(o) {
   scene.add(g);
   return { g, legL, legR, armL, armR, hair, shades, phase: Math.random() * 6 };
 }
+const LASER_LEN = 16;
+const laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.85 });
+function makeLasers(g) {
+  const grp = new THREE.Group(); grp.visible = false;
+  for (const x of [-0.15, 0.15]) {
+    const geo = new THREE.BoxGeometry(0.07, 0.07, LASER_LEN); geo.translate(0, 0, LASER_LEN / 2);
+    const m = new THREE.Mesh(geo, laserMat); m.position.set(x, 2.3, 0.37); grp.add(m);
+  }
+  g.add(grp); return grp;
+}
+function applyFx(o, fx) { o.fx = { laser: !!fx.laser, fly: !!fx.fly }; o.lasers.visible = o.fx.laser; }
+function flickerLasers(o) { if (o.lasers.visible) o.lasers.children.forEach(b => b.scale.x = b.scale.y = 0.6 + Math.random() * 0.9); }
 function animateWalk(p, moving, dt) {
   p.phase += dt * (moving ? 10 : 0);
   const s = moving ? Math.sin(p.phase) * 0.6 : 0;
@@ -431,6 +446,7 @@ function randomSpot() {
 // ---------- entities ----------
 const player = makePerson({ shirt: 0x1d1a2f, pants: 0x3f5fa8, skin: 0xe0ac69, hair: 0x111111 });
 player.jaw = box(0.7, 0.16, 0.5, 0xe0ac69, 0, 1.94, 0.05, player.g);
+player.lasers = makeLasers(player.g);
 const npcs = ROSTER.map(([name, type, shirt, pants, skin, hair, long]) => {
   const p = makePerson({ shirt, pants, skin, hair, long });
   p.g.add(label(`${name} · ${TYPES[type].name}`, TYPES[type].color));
@@ -625,6 +641,8 @@ addEventListener('keydown', e => {
   if (k === 'f') toggleLean();
   if (k === '`' && NET.role === 'admin') { const a = $('admin'); a.style.display = a.style.display === 'block' ? 'none' : 'block'; refreshAdmin(); }
   if (k === 'g' && NET.role === 'admin') adminGrab();
+  if (k === 'l' && NET.role === 'admin') setFx('laser');
+  if (k === 'v' && NET.role === 'admin') setFx('fly');
   if (S.dialog && !S.answered && '1234'.includes(k)) choose(S.opts[+k - 1]);
   if (k === 'escape' && S.dialog && !S.answered) closeDialog();
 });
@@ -701,6 +719,21 @@ function tick() {
       }
     } else if (!S.busy) { player.armL.rotation.z = player.armR.rotation.z = 0; player.g.rotation.x = 0; }
 
+    // admin abilities
+    if (NET.fx.fly && !NET.carried) {
+      P.y += (4 + Math.sin(elapsed * 2) * 0.3 - P.y) * Math.min(1, dt * 3);
+      player.armL.rotation.z = 1.2; player.armR.rotation.z = -1.2;
+    } else if (P.y > 0 && !S.busy && !NET.carried) P.y = Math.max(0, P.y - dt * 6);
+    if (NET.fx.laser) {
+      flickerLasers(player);
+      const ry = player.g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry), L = LASER_LEN * player.g.scale.z;
+      const hit = o => { const dx = o.g.position.x - P.x, dz = o.g.position.z - P.z, t = dx * fx + dz * fz; return t > 0.5 && t < L && Math.abs(dx * fz - dz * fx) < 0.9; };
+      npcs.forEach(n => { if (!(n.zapT > 0) && S.dialog !== n && hit(n)) zapNpc(n, fx, fz); });
+      NET.remotes.forEach(r => {
+        if (elapsed - (r.lastZap || 0) > 1.2 && hit(r)) { r.lastZap = elapsed; send({ t: 'admin', op: 'zap', name: r.name, x: +P.x.toFixed(2), z: +P.z.toFixed(2) }); pop('⚡ ZAP', '#ff2a2a', r.g.position); }
+      });
+    }
+
     // high looks = people do double takes
     S.dtTick += dt;
     if (S.dtTick > 5) {
@@ -745,6 +778,11 @@ function tick() {
 
   npcs.forEach(n => {
     const pos = n.g.position; let moving = false;
+    if (n.zapT > 0) {
+      n.zapT -= dt; n.g.rotation.y += dt * 18;
+      pos.y = n.zapT > 0 ? Math.sin((1.2 - n.zapT) / 1.2 * Math.PI) * 1.5 : 0;
+      return;
+    }
     if (S.dialog !== n) {
       if (n.wait > 0) n.wait -= dt;
       else {
@@ -768,6 +806,8 @@ function tick() {
     g.x += (r.tx - g.x) * k; g.y += (r.ty - g.y) * k; g.z += (r.tz - g.z) * k;
     r.g.rotation.y = r.ry;
     animateWalk(r, mv || r.anim, dt);
+    const fly = r.fx && r.fx.fly; r.armL.rotation.z = fly ? 1.2 : 0; r.armR.rotation.z = fly ? -1.2 : 0;
+    flickerLasers(r);
   });
   if (NET.ws && NET.ws.readyState === 1) {
     NET.sendT += dt; NET.statT += dt; NET.rtcT += dt;
@@ -776,7 +816,7 @@ function tick() {
     const toPeers = m => { const s = JSON.stringify(m); peers.forEach(r => { if (direct(r)) try { r.dc.send(s); } catch {} }); };
     if (NET.sendT > 0.1 && !NET.carried) {
       NET.sendT = 0;
-      const m = { t: 'pos', x: +P.x.toFixed(2), z: +P.z.toFixed(2), ry: +player.g.rotation.y.toFixed(2), anim: movingNow ? 1 : 0 };
+      const m = { t: 'pos', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), ry: +player.g.rotation.y.toFixed(2), anim: movingNow ? 1 : 0 };
       toPeers(m);
       // only players we can't reach directly go through Cloudflare (plus the admin while carrying someone)
       if (relay.length || NET.carrying) send({ ...m, to: relay });
@@ -804,9 +844,9 @@ function tick() {
   clouds.forEach(c => { c.position.x += dt * 1.2; if (c.position.x > 100) c.position.x = -100; });
   hand.rotation.z = -elapsed * 0.5;
 
-  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * 14, 9, P.z + Math.cos(camYaw) * 14);
+  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * 14, 9 + P.y, P.z + Math.cos(camYaw) * 14);
   camPos.lerp(want, 1 - Math.pow(0.001, dt));
-  camera.position.copy(camPos); camera.lookAt(P.x, 1.6, P.z);
+  camera.position.copy(camPos); camera.lookAt(P.x, 1.6 + P.y, P.z);
 
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.life -= dt; p.pos.y += dt * 1.2;
@@ -903,6 +943,7 @@ function hashColor(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt
 function addRemote(p) {
   if (NET.remotes.has(p.id)) return;
   const r = makePerson({ shirt: hashColor(p.name), pants: 0x2b2b44, skin: 0xe0ac69, hair: hashColor(p.name + '#') });
+  r.lasers = makeLasers(r.g); applyFx(r, p.fx || {});
   Object.assign(r, { id: p.id, name: p.name, tx: p.x, ty: p.y || 0, tz: p.z, ry: p.ry || 0, anim: 0, tag: null });
   r.g.position.set(p.x, p.y || 0, p.z);
   setRemoteLabel(r, p.aura || 0);
@@ -941,7 +982,7 @@ async function onRtc(from, data) {
 }
 function onPeer(id, m) {
   const r = NET.remotes.get(id); if (!r) return;
-  if (m.t === 'pos') Object.assign(r, { tx: m.x, ty: 0, tz: m.z, ry: m.ry, anim: m.anim });
+  if (m.t === 'pos') Object.assign(r, { tx: m.x, ty: Math.max(0, Math.min(30, +m.y || 0)), tz: m.z, ry: m.ry, anim: m.anim });
   if (m.t === 'stats') setRemoteLabel(r, m.aura);
 }
 function setRemoteLabel(r, aura) {
@@ -977,7 +1018,10 @@ function connectWS() {
 function onNet(m) {
   if (m.t === 'welcome') {
     NET.id = m.id; NET.role = m.role; NET.scales = m.scales || {};    m.players.forEach(addRemote); applyScales(); announce(m.announcement);
-    if (NET.role === 'admin') { flash('ADMIN · PRESS ` FOR THE PANEL'); refreshAdmin(); }
+    if (NET.role === 'admin') {
+      flash('ADMIN · PRESS ` FOR THE PANEL'); refreshAdmin();
+      if (NET.fx.laser || NET.fx.fly) send({ t: 'admin', op: 'fx', ...NET.fx });
+    }
   }
   if (m.t === 'join') addRemote(m.p);
   if (m.t === 'rtc') onRtc(m.from, m.data);
@@ -998,18 +1042,38 @@ function onNet(m) {
     $('login').style.display = 'flex'; $('loginErr').textContent = 'This account has been banned from the yard.';
   }
   if (m.t === 'adminMsg') $('aLog').textContent = m.text;
+  if (m.t === 'fx' && m.id !== NET.id) { const r = NET.remotes.get(m.id); if (r) applyFx(r, m); }
+  if (m.t === 'zapped') {
+    const P = player.g.position, dx = P.x - m.x, dz = P.z - m.z, d = Math.hypot(dx, dz) || 1;
+    for (let i = 0; i < 10; i++) { const nx = P.x + dx / d * 0.5, nz = P.z + dz / d * 0.5; if (blocked(nx, nz)) break; P.x = nx; P.z = nz; }
+    flash('⚡ ZAPPED BY THE ADMIN'); pop('⚡', '#ff2a2a', P);
+  }
 }
 
 // admin tools: the server checks the role on every action, the panel is just the remote control
 function refreshAdmin() {
   if (NET.role !== 'admin') return;
-  const names = [...NET.remotes.values()].map(r => r.name), sel = $('aTarget').value || '*';
-  $('aTarget').innerHTML = '<option value="*">Everyone (incl. NPCs)</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
-  $('aTarget').value = names.includes(sel) ? sel : '*';
+  const names = [...NET.remotes.values()].map(r => r.name), sel = $('aTarget').value || '*', me = NET.acct ? NET.acct.name : '';
+  $('aTarget').innerHTML = '<option value="*">Everyone (incl. NPCs)</option>' + (me ? `<option value="${esc(me)}">Me (${esc(me)})</option>` : '')
+    + names.map(n => `<option>${esc(n)}</option>`).join('');
+  $('aTarget').value = [me, ...names].includes(sel) ? sel : '*';
+  $('bLaser').style.background = NET.fx.laser ? 'var(--hot)' : '';
+  $('bFly').style.background = NET.fx.fly ? 'var(--sky)' : '';
   $('aList').innerHTML = names.length ? names.map(n => `<div class="arow"><span>${esc(n)}</span>
     <button data-a="${NET.carrying === n ? 'drop' : 'pickup'}" data-n="${esc(n)}">${NET.carrying === n ? 'Drop' : 'Pick up'}</button>
     <button data-a="give" data-n="${esc(n)}">Gift</button><button data-a="reset" data-n="${esc(n)}">Reset</button>
     <button data-a="ban" data-n="${esc(n)}">Ban</button></div>`).join('') : '<div class="dim">Nobody else is online right now.</div>';
+}
+function setFx(k) {
+  NET.fx[k] = !NET.fx[k]; applyFx(player, NET.fx);
+  send({ t: 'admin', op: 'fx', ...NET.fx });
+  flash(k === 'laser' ? (NET.fx.laser ? '👁 LASER EYES ON' : 'LASERS OFF') : (NET.fx.fly ? '🕊 LEVITATING' : 'BACK TO EARTH'));
+  refreshAdmin();
+}
+function zapNpc(n, fx, fz) {
+  const pos = n.g.position; n.zapT = 1.2; n.wait = 0; n.target = randomSpot();
+  for (let i = 0; i < 8; i++) { const nx = pos.x + fx * 0.5, nz = pos.z + fz * 0.5; if (blocked(nx, nz)) break; pos.x = nx; pos.z = nz; }
+  pop('⚡ ZAPPED', '#ff2a2a', pos);
 }
 function adminGrab() {
   if (NET.carrying) { send({ t: 'admin', op: 'drop' }); NET.carrying = null; return refreshAdmin(); }
@@ -1035,6 +1099,7 @@ $('admin').addEventListener('click', e => {
   if (a === 'resetAll' && confirm('Reset EVERY player\'s score?')) adm('reset', { name: '*' });
   if (a === 'ban' && n && confirm(`Ban ${n}?`)) adm('ban', { name: n });
   if (a === 'unban' && n) adm('unban', { name: n });
+  if (a === 'laser' || a === 'fly') setFx(a);
   refreshAdmin();
 });
 $('aClose').onclick = () => $('admin').style.display = 'none';
