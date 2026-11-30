@@ -184,7 +184,7 @@ const $ = id => document.getElementById(id);
 
 // ---------- online ----------
 // Paste your Cloudflare Worker URL here, e.g. 'https://aura-farm.yourname.workers.dev'
-const SERVER_URL = 'https://aurafarm.managebac.workers.dev';
+const SERVER_URL = 'https://farmaura.managebac.workers.dev';
 const SERVER = (window.__auraServer || SERVER_URL).trim().replace(/\/$/, '');
 const NET = { token: localStorage.getItem('auraToken'), ws: null, id: null, role: 'player', online: false, acct: null,
   remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, sendT: 0, statT: 0, rtcT: 0, lastStats: '' };
