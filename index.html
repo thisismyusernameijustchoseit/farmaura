@@ -18,17 +18,20 @@
   #hud .lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
   #aura{font-family:var(--display);font-size:52px;line-height:1;letter-spacing:.02em}
   #rank{font-family:var(--display);font-size:20px;margin-top:2px}
-  #bar{height:12px;border:2px solid var(--ink);border-radius:8px;margin-top:8px;overflow:hidden;background:#eee}
-  #bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hot),var(--gold));transition:width .3s}
+  .bar{height:12px;border:2px solid var(--ink);border-radius:8px;margin-top:8px;overflow:hidden;background:#eee}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--hot),var(--gold));transition:width .3s}
+  #lbar i{background:linear-gradient(90deg,var(--sky),var(--lime))}
   #next{font-size:12px;margin-top:4px;opacity:.7}
-  #mult{display:none;margin-top:6px;font-size:13px;background:var(--ink);color:var(--lime);padding:2px 8px;border-radius:6px;width:max-content}
+  #looks{font-family:var(--display);font-size:18px;margin-top:2px}
+  #lnext{font-size:12px;margin-top:4px;opacity:.7}
+  #mult{margin-top:8px;font-size:13px;background:var(--ink);color:var(--lime);padding:2px 8px;border-radius:6px;width:max-content}
   #timer{position:fixed;top:16px;right:16px;padding:10px 16px;text-align:right;transform:rotate(1.5deg)}
   #timer b{font-family:var(--display);font-size:38px;display:block;line-height:1}
   #timer span{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.65}
-  #keys{position:fixed;top:190px;left:16px;font-size:13px;padding:10px 12px;line-height:1.6;transform:rotate(.8deg)}
+  #keys{position:fixed;top:300px;left:16px;font-size:13px;padding:10px 12px;line-height:1.6;transform:rotate(.8deg)}
   kbd{display:inline-block;min-width:22px;text-align:center;font-family:var(--display);background:var(--ink);color:var(--paper);border-radius:5px;padding:0 5px;margin-right:3px}
-  #prompt{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);padding:8px 16px;font-size:17px;display:none;white-space:nowrap}
-  #dialog{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);width:min(620px,94vw);padding:16px 18px;display:none}
+  #prompt{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);padding:8px 16px;font-size:17px;display:none;white-space:nowrap}
+  #dialog{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);width:min(620px,94vw);padding:16px 18px;display:none}
   #dialog .who{font-family:var(--display);font-size:24px}
   #dialog .tag{display:inline-block;font-family:var(--hand);font-size:12px;padding:1px 8px;border-radius:20px;border:2px solid var(--ink);margin-left:8px;vertical-align:middle}
   #dialog .line{font-size:18px;margin:8px 0 12px;min-height:26px}
@@ -47,6 +50,44 @@
   .sticker{display:inline-block;background:var(--gold);border:2px solid var(--ink);padding:2px 10px;border-radius:20px;font-size:13px;transform:rotate(3deg);margin-bottom:10px}
   #endRank{font-family:var(--display);font-size:34px;color:var(--hot);-webkit-text-stroke:1px var(--ink)}
   #flash{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-family:var(--display);font-size:46px;color:var(--gold);-webkit-text-stroke:2px var(--ink);text-shadow:4px 4px 0 var(--ink);pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
+  #bug{position:fixed;right:16px;bottom:16px;z-index:10;padding:8px 14px;font-family:var(--hand);font-size:15px;color:var(--ink);text-decoration:none;background:var(--paper);border:3px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--ink);transform:rotate(-2deg);transition:transform .1s}
+  #bug:hover{background:var(--lime);transform:rotate(-2deg) translate(-1px,-1px)}
+  .dailyBox{margin:4px 0 18px;padding:12px;border:2px dashed var(--ink);border-radius:12px;background:#fff}
+  .dailyBox .dt{font-family:var(--display);font-size:18px;margin-bottom:8px}
+  .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-bottom:10px}
+  .day{border:2px solid var(--ink);border-radius:8px;padding:4px 2px;font-size:11px;line-height:1.2;background:var(--paper)}
+  .day b{display:block;font-family:var(--display);font-size:14px}
+  .day.done{background:var(--lime)}
+  .day.now{background:var(--gold);transform:translateY(-3px);box-shadow:2px 2px 0 var(--ink)}
+  .claim{font-family:var(--hand);font-size:15px;padding:6px 14px;border:2px solid var(--ink);border-radius:10px;background:var(--hot);color:#fff;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+  .claim:disabled{background:#ddd;color:var(--ink);cursor:default;box-shadow:none}
+  .dnote{font-size:12px;margin-top:6px;opacity:.75}
+  .overlay input{width:100%;font-family:var(--hand);font-size:17px;padding:9px 12px;border:2px solid var(--ink);border-radius:10px;margin:5px 0;background:#fff}
+  .overlay input:disabled,.overlay button:disabled{opacity:.45;cursor:not-allowed}
+  #netStat{display:block;font-size:12px;margin-top:4px}
+  .row{display:flex;gap:10px;justify-content:center;margin-top:8px}
+  .go.sm{font-size:20px;padding:8px 18px}
+  .go.alt{background:var(--sky)}
+  #loginErr{color:var(--hot);min-height:20px;margin-top:8px;font-size:14px}
+  .link{background:none;border:0;font-family:var(--hand);font-size:14px;text-decoration:underline;cursor:pointer;color:var(--ink);opacity:.7;margin-top:4px}
+  #whoami{font-size:13px;margin:-6px 0 12px;opacity:.85}
+  #whoami a{color:var(--ink)}
+  #board{font-size:14px;margin:0 0 14px;text-align:left}
+  #board ol{margin:4px 0 0;padding-left:22px}
+  .dim{opacity:.6}
+  #announce{position:fixed;top:16px;left:50%;transform:translateX(-50%) rotate(-.5deg);max-width:min(520px,46vw);padding:8px 14px;background:var(--gold);font-size:15px;display:none;z-index:5;text-align:center}
+  #admin{position:fixed;right:16px;top:110px;width:320px;max-height:calc(100vh - 190px);overflow:auto;padding:12px 14px;display:none;z-index:20;font-size:13px}
+  #admin .ah{font-family:var(--display);font-size:20px;display:flex;justify-content:space-between;align-items:center}
+  #admin .asec{border-top:2px dashed #ccc;padding:8px 0}
+  #admin .asec>b{display:block;margin-bottom:4px}
+  #admin input,#admin select{font-family:var(--hand);font-size:13px;padding:4px 6px;border:2px solid var(--ink);border-radius:6px;margin:2px 0;max-width:100%}
+  #admin input[type=number]{width:72px}
+  #admin input[type=range]{width:96px;vertical-align:middle;border:0;padding:0}
+  #admin button{font-family:var(--hand);font-size:12px;padding:3px 8px;border:2px solid var(--ink);border-radius:6px;background:#fff;cursor:pointer;margin:2px}
+  #admin button:hover{background:var(--lime)}
+  .arow{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:2px 0}
+  .arow span{flex:1;font-weight:bold}
+  #aLog{font-size:12px;opacity:.75;min-height:16px;border-top:2px dashed #ccc;padding-top:6px}
 </style>
 </head>
 <body>
@@ -56,20 +97,52 @@
   <div class="lbl">Aura</div>
   <div id="aura">0</div>
   <div id="rank">Background NPC</div>
-  <div id="bar"><i></i></div>
+  <div id="bar" class="bar"><i></i></div>
   <div id="next"></div>
-  <div id="mult">🕶 SHADES ON · x1.5 AURA</div>
+  <div class="lbl" style="margin-top:12px">Looksmaxxing</div>
+  <div id="looks">Lv 1 · Unwashed</div>
+  <div id="lbar" class="bar"><i></i></div>
+  <div id="lnext"></div>
+  <div id="mult">x1.00 AURA GAIN</div>
 </div>
-<div id="timer" class="card"><span>Recess ends in</span><b id="time">3:00</b></div>
+<div id="timer" class="card"><span>Recess ends in</span><b id="time">3:00</b><span id="netStat" style="text-transform:none;letter-spacing:0"></span></div>
 <div id="keys" class="card">
-  <kbd>WASD</kbd> walk<br>
+  <kbd>WASD</kbd> walk · <kbd>Shift</kbd> run<br>
   <kbd>Drag</kbd> turn camera<br>
-  <kbd>E</kbd> talk / shoot hoops<br>
+  <kbd>E</kbd> talk / hoop / glow up<br>
   <kbd>F</kbd> lean on the wall<br>
+  <kbd>M</kbd> hold to mew<br>
   <kbd>1-4</kbd> pick a move
 </div>
 <div id="prompt" class="card"></div>
 <div id="flash"></div>
+<div id="announce" class="card"></div>
+
+<div id="admin" class="card">
+  <div class="ah">ADMIN <button id="aClose">×</button></div>
+  <div class="asec"><b>Announcement</b><input id="aText" maxlength="200" placeholder="message for everyone" style="width:100%"><button data-a="announce">Post</button><button data-a="clear">Clear</button></div>
+  <div class="asec"><b>Size</b>Who <select id="aTarget"></select><br>
+    W <input id="aW" type="range" min="0.2" max="4" step="0.1" value="1"> H <input id="aH" type="range" min="0.2" max="4" step="0.1" value="1"> <span id="aWH">1 × 1</span><br>
+    <button data-a="scale">Apply</button><button data-a="scaleReset">Reset everyone to normal</button></div>
+  <div class="asec"><b>Gift amount</b>aura <input id="aAura" type="number" value="100"> looks XP <input id="aLooks" type="number" value="0"><br><button data-a="giveAll">Give everyone</button></div>
+  <div class="asec"><b>Players online</b><div id="aList"></div><div class="dim">Tip: press G next to someone to pick them up or drop them.</div></div>
+  <div class="asec"><b>By username (works offline too)</b><input id="aName" placeholder="username"><br><button data-a="ban">Ban</button><button data-a="unban">Unban</button><button data-a="reset">Reset score</button><button data-a="give">Gift</button></div>
+  <div class="asec"><button data-a="resetAll">Reset ALL scores</button> <label><input type="checkbox" id="aGhost"> Ghost mode (invisible)</label></div>
+  <div id="aLog"></div>
+</div>
+
+<div id="login" class="overlay" style="display:none">
+  <div class="card">
+    <div class="sticker">Live yard</div>
+    <h1>AURA<br><em>FARM</em></h1>
+    <p id="loginNote">Log in to farm aura in the same yard as everyone else.</p>
+    <input id="lu" placeholder="username" maxlength="16" autocomplete="username">
+    <input id="lp" type="password" placeholder="password" maxlength="64" autocomplete="current-password">
+    <div class="row"><button class="go sm" id="loginBtn">LOG IN</button><button class="go sm alt" id="signupBtn">SIGN UP</button></div>
+    <div id="loginErr"></div>
+    <button class="link" id="offlineBtn">play offline instead</button>
+  </div>
+</div>
 
 <div id="dialog" class="card">
   <div class="who"><span id="dName"></span><span id="dTag" class="tag"></span></div>
@@ -77,11 +150,13 @@
   <div id="opts"></div>
 </div>
 
-<div id="start" class="overlay">
+<div id="start" class="overlay" style="display:none">
   <div class="card">
     <div class="sticker">Recess · 3 minutes</div>
     <h1>AURA<br><em>FARM</em></h1>
-    <p>Recess just started. Walk the yard, talk to people, and stack up aura before the bell. Read the room: jocks, nerds, artsy kids, the popular crowd, and teachers all want different energy. Rumor says there are shades on a bench somewhere.</p>
+    <div id="whoami"></div>
+    <p>Recess just started. Walk the yard, talk to people, and stack up aura before the bell. Read the room: jocks, nerds, artsy kids, the popular crowd, and teachers all want different energy. Level up your looks at the mirror, the water fountain and the pull-up bar (or just mew) to multiply every bit of aura you earn. Rumor says there are shades on a bench somewhere.</p>
+    <div class="dailyBox"></div>
     <button class="go" id="goBtn">STEP OUTSIDE</button>
   </div>
 </div>
@@ -92,14 +167,28 @@
     <h1>FINAL<br><em id="endAura">0</em></h1>
     <div id="endRank"></div>
     <p id="endNote"></p>
+    <div id="board"></div>
+    <div class="dailyBox"></div>
     <button class="go" id="againBtn">RUN IT BACK</button>
   </div>
 </div>
 
+<a id="bug" href="mailto:jinnosukenakabo@nanjing-school.com?subject=Aura%20Farm%20bug%20report&body=What%20happened%3A%0A%0AWhat%20I%20expected%3A%0A%0ABrowser%2Fdevice%3A%0A">🐞 Report a bug</a>
+
 <script type="module">
-import * as THREE from 'https://unpkg.com/three@0.180.0/build/three.module.js';
+let THREE;
+try { THREE = await import('https://artifactcdn.diabrowser.engineering/ajax/libs/three.js/three.module.js'); }
+catch { THREE = await import('https://unpkg.com/three@0.180.0/build/three.module.js'); }
 
 const $ = id => document.getElementById(id);
+
+// ---------- online ----------
+// Paste your Cloudflare Worker URL here, e.g. 'https://aura-farm.yourname.workers.dev'
+const SERVER_URL = 'https://aurafarm.managebac.workers.dev';
+const SERVER = (window.__auraServer || SERVER_URL).trim().replace(/\/$/, '');
+const NET = { token: localStorage.getItem('auraToken'), ws: null, id: null, role: 'player', online: false, acct: null,
+  remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, sendT: 0, statT: 0, rtcT: 0, lastStats: '' };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -230,6 +319,20 @@ const rim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.05, 8, 20), mat(0xff6
 rim.rotation.x = Math.PI / 2; rim.position.set(24, 3.3, 23.5); scene.add(rim);
 const HOOP = rim.position.clone();
 
+// looksmaxxing stations
+box(2.4, 3.6, 0.3, 0x8a5a33, -26, 2.2, -21.7);
+box(2, 3.2, 0.1, 0xe6f7ff, -26, 2.2, -21.5);
+const mirrorSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture('MIRROR', { w: 256, h: 64, bg: null, font: 'bold 44px Impact, sans-serif' }), depthTest: false }));
+mirrorSign.scale.set(2.4, 0.6, 1); mirrorSign.position.set(-26, 4.5, -21.4); scene.add(mirrorSign);
+box(1.2, 1.4, 0.9, 0xbfc7d1, 14, 0.7, -21); box(0.9, 0.15, 0.7, 0x58c4ff, 14, 1.45, -21); solid(14, -21, 1.2, 0.9);
+box(0.25, 4, 0.25, 0x555555, 34.6, 2, 2); box(0.25, 4, 0.25, 0x555555, 37.4, 2, 2); box(3, 0.15, 0.15, 0x999999, 36, 3.9, 2);
+solid(34.6, 2, 0.4, 0.4); solid(37.4, 2, 0.4, 0.4);
+const STATIONS = [
+  { id: 'mirror', pos: new THREE.Vector3(-26, 0, -20.6), r: 2.6, xp: 25, cd: 8, label: 'fix your hair in the mirror', done: 'HAIR: FIXED' },
+  { id: 'fountain', pos: new THREE.Vector3(14, 0, -20.1), r: 2.4, xp: 15, cd: 6, label: 'hydrate (clear skin era)', done: 'SKIN: CLEARING' },
+  { id: 'pullup', pos: new THREE.Vector3(36, 0, 2), r: 2.4, xp: 35, cd: 10, label: 'knock out some pull-ups', done: 'GAINS: ACQUIRED' },
+];
+
 // clouds
 const clouds = [];
 for (let i = 0; i < 9; i++) {
@@ -255,12 +358,12 @@ function makePerson(o) {
   box(0.9, 1.0, 0.5, o.shirt, 0, 1.4, 0, g);
   const armL = limb(0.26, 0.9, o.shirt, -0.6, 1.88, g), armR = limb(0.26, 0.9, o.shirt, 0.6, 1.88, g);
   box(0.7, 0.7, 0.7, o.skin, 0, 2.25, 0, g);
-  box(0.76, 0.24, 0.76, o.hair, 0, 2.66, 0, g);
+  const hair = box(0.76, 0.24, 0.76, o.hair, 0, 2.66, 0, g);
   if (o.long) box(0.76, 0.7, 0.2, o.hair, 0, 2.3, -0.3, g);
   box(0.1, 0.1, 0.02, 0x1d1a2f, -0.15, 2.3, 0.36, g); box(0.1, 0.1, 0.02, 0x1d1a2f, 0.15, 2.3, 0.36, g);
   const shades = box(0.66, 0.16, 0.06, 0x111111, 0, 2.32, 0.38, g); shades.visible = !!o.shades;
   scene.add(g);
-  return { g, legL, legR, armL, armR, shades, phase: Math.random() * 6 };
+  return { g, legL, legR, armL, armR, hair, shades, phase: Math.random() * 6 };
 }
 function animateWalk(p, moving, dt) {
   p.phase += dt * (moving ? 10 : 0);
@@ -299,6 +402,7 @@ const MOVES = [
   { t: 'Correct their grammar', b: -60, m: { teacher: 80, nerd: 20 } },
   { t: 'Compliment their sketchbook', b: 10, m: { artsy: 90, popular: -20 } },
   { t: 'Trip on nothing, recover smoothly', b: -40, m: { artsy: 40, jock: 30 } },
+  { t: 'Show off your jawline', b: -20, m: { popular: 60, jock: 20, teacher: -30 }, looks: true },
 ];
 const ROSTER = [
   ['Jayden', 'jock', 0xe8462f, 0x2b2b44, 0xc68642, 0x2a1a10], ['Marcus', 'jock', 0xffffff, 0x1d3b8a, 0x8d5524, 0x111111],
@@ -310,6 +414,8 @@ const ROSTER = [
 ];
 const RANKS = [[-Infinity, 'Negative Aura', '#7a8aa0'], [0, 'Background NPC', '#9aa0a6'], [200, 'Kinda Mid', '#58c4ff'],
   [500, 'Lowkey Cool', '#3fd17a'], [1000, 'Certified Cool', '#ffc83d'], [1800, 'Main Character', '#ff8a3d'], [3000, 'Aura Legend', '#ff4f7b']];
+const LOOKS = ['Unwashed', 'Just Woke Up', 'Brushed Hair', 'Skincare Era', 'Jawline Loading', 'Mewing Streak', 'Glow Up', 'Model Scout Interest', 'Face Card Valid', 'Face Card Never Declines'];
+const lookNeed = lvl => 50 + lvl * 25;
 const rankOf = a => { let r = RANKS[0], i = 0; RANKS.forEach((x, j) => { if (a >= x[0]) { r = x; i = j; } }); return { r, i }; };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -324,6 +430,7 @@ function randomSpot() {
 
 // ---------- entities ----------
 const player = makePerson({ shirt: 0x1d1a2f, pants: 0x3f5fa8, skin: 0xe0ac69, hair: 0x111111 });
+player.jaw = box(0.7, 0.16, 0.5, 0xe0ac69, 0, 1.94, 0.05, player.g);
 const npcs = ROSTER.map(([name, type, shirt, pants, skin, hair, long]) => {
   const p = makePerson({ shirt, pants, skin, hair, long });
   p.g.add(label(`${name} · ${TYPES[type].name}`, TYPES[type].color));
@@ -336,7 +443,7 @@ const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true
 const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.08, 8, 40), ringMat);
 ring.rotation.x = Math.PI / 2; scene.add(ring);
 const sparks = Array.from({ length: 40 }, () => {
-  const m = new THREE. Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true }));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true }));
   m.visible = false; m.userData.life = 0; scene.add(m); return m;
 });
 
@@ -351,14 +458,16 @@ ball.castShadow = true; ball.visible = false; scene.add(ball);
 const RECESS = 180;
 let S;
 function reset() {
-  S = { aura: 0, time: RECESS, mult: 1, running: false, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0, best: +(localStorage.getItem('auraBest') || 0), lastRank: 1 };
+  S = { aura: 0, time: RECESS, mult: 1, running: false, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0,
+    best: NET.acct ? NET.acct.best : +(localStorage.getItem('auraBest') || 0), lastRank: 1, lvl: 1, lxp: 0, cds: {}, busy: null, mewTick: 0, dtTick: 0 };
   player.g.position.set(0, 0, 8); player.g.rotation.y = Math.PI; player.shades.visible = false;
   shadesPick.position.set(-18, 1.35, -16); shadesPick.visible = true;
   npcs.forEach(n => { n.lastTalk = -999; n.g.position.copy(randomSpot()); });
-  $('mult').style.display = 'none';
+  applyLooks();
   updateHud();
 }
 let camYaw = 0, elapsed = 0;
+const auraMult = () => S.mult * (1 + 0.08 * (S.lvl - 1));
 
 // ---------- HUD ----------
 function updateHud() {
@@ -372,6 +481,12 @@ function updateHud() {
     $('bar').firstElementChild.style.width = Math.max(0, Math.min(100, (S.aura - lo) / (nxt[0] - lo) * 100)) + '%';
     $('next').textContent = `${Math.ceil(nxt[0] - S.aura)} to ${nxt[1]}`;
   } else { $('bar').firstElementChild.style.width = '100%'; $('next').textContent = 'Peak aura. Untouchable.'; }
+  $('looks').textContent = `Lv ${S.lvl} · ${LOOKS[S.lvl - 1]}`;
+  if (S.lvl < 10) {
+    $('lbar').firstElementChild.style.width = (S.lxp / lookNeed(S.lvl) * 100) + '%';
+    $('lnext').textContent = `${Math.ceil(lookNeed(S.lvl) - S.lxp)} looks XP to Lv ${S.lvl + 1}`;
+  } else { $('lbar').firstElementChild.style.width = '100%'; $('lnext').textContent = 'Maxxed. Mirrors fear you.'; }
+  $('mult').textContent = `x${auraMult().toFixed(2)} AURA GAIN${S.mult > 1 ? ' · 🕶' : ''}`;
   const t = Math.max(0, Math.ceil(S.time));
   $('time').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   $('time').style.color = t <= 20 ? '#ff4f7b' : '';
@@ -386,11 +501,28 @@ function pop(text, color, pos) {
   document.body.appendChild(el); pops.push({ el, pos: pos.clone().setY(pos.y + 3.6), life: 1.4 });
 }
 function gain(delta, pos, label) {
-  const d = Math.round(delta > 0 ? delta * S.mult : delta);
+  const d = Math.round(delta > 0 ? delta * auraMult() : delta);
   S.aura += d;
   pop(`${d > 0 ? '+' : ''}${d} AURA${label ? ' · ' + label : ''}`, d > 0 ? '#c6ff3d' : '#ff4f7b', pos || player.g.position);
   if (d > 0) for (let k = 0; k < Math.min(20, d / 6); k++) spawnSpark();
   updateHud();
+}
+function addLooks(xp, label) {
+  if (S.lvl >= 10) { pop('already maxxed', '#58c4ff', player.g.position); return; }
+  S.lxp += xp;
+  pop(`+${xp} LOOKS${label ? ' · ' + label : ''}`, '#58c4ff', player.g.position);
+  while (S.lvl < 10 && S.lxp >= lookNeed(S.lvl)) {
+    S.lxp -= lookNeed(S.lvl); S.lvl++;
+    flash(`LOOKS LV ${S.lvl}: ${LOOKS[S.lvl - 1].toUpperCase()}`);
+    for (let k = 0; k < 15; k++) spawnSpark();
+  }
+  if (S.lvl >= 10) S.lxp = 0;
+  applyLooks(); updateHud();
+}
+function applyLooks() {
+  player.jaw.scale.set(1 + (S.lvl - 1) * 0.06, 1, 1);
+  player.hair.scale.y = 1 + (S.lvl - 1) * 0.18;
+  player.hair.position.y = 2.66 + (S.lvl - 1) * 0.02;
 }
 function spawnSpark() {
   const s = sparks.find(x => !x.visible); if (!s) return;
@@ -419,9 +551,13 @@ function openDialog(n) {
 function choose(o) {
   const n = S.dialog; if (!n || S.answered) return;
   S.answered = true;
-  const d = o.b + (o.m[n.type] || 0) + Math.round((Math.random() - 0.5) * 20);
+  let d = o.b + (o.m[n.type] || 0) + Math.round((Math.random() - 0.5) * 20);
+  if (o.looks) d += S.lvl * 12;
+  if (n.type === 'popular' && d > 0) d += S.lvl * 6;
+  let note = '';
+  if (d < 0 && S.lvl >= 7) { d = Math.round(d / 2); note = ' (face card saved you)'; }
   const T = TYPES[n.type];
-  $('dLine').textContent = `"${pick(d >= 0 ? T.hi : T.lo)}"`;
+  $('dLine').textContent = `"${pick(d >= 0 ? T.hi : T.lo)}"${note}`;
   $('opts').innerHTML = `<div style="grid-column:1/-1;opacity:.6;font-size:13px">You: ${o.t}</div>`;
   n.lastTalk = elapsed;
   gain(d, n.g.position);
@@ -435,19 +571,30 @@ function nearestNpc() {
   npcs.forEach(n => { const d = n.g.position.distanceTo(player.g.position); if (d < bd) { bd = d; best = n; } });
   return best;
 }
+const nearStation = () => STATIONS.find(s => Math.hypot(player.g.position.x - s.pos.x, player.g.position.z - s.pos.z) < s.r);
+const stationReady = s => (S.cds[s.id] || 0) <= elapsed;
 const nearHoop = () => Math.hypot(player.g.position.x - HOOP.x, player.g.position.z - HOOP.z) < 7 && player.g.position.z < HOOP.z;
 const nearWall = () => player.g.position.z < -19.6 && Math.abs(player.g.position.x) < 29 && Math.abs(player.g.position.x) > 3;
 
 function interact() {
-  if (!S.running || S.dialog) return;
+  if (!S.running || S.dialog || S.busy) return;
   const n = nearestNpc();
   if (n) {
+    if (keys.m) return pop('*mmhm* (you\'re mewing, can\'t talk)', '#fff', player.g.position);
     if (elapsed - n.lastTalk < 25) {
       n.lastTalk = elapsed;
       pop('"Bro we JUST talked."', '#fff', n.g.position);
       return gain(-35, player.g.position, 'clingy');
     }
     return openDialog(n);
+  }
+  const st = nearStation();
+  if (st) {
+    if (!stationReady(st)) return pop(`wait ${Math.ceil(S.cds[st.id] - elapsed)}s`, '#fff', player.g.position);
+    S.busy = { st, t: 1.4 }; S.leaning = false;
+    if (st.id === 'pullup') player.g.position.set(36, 0, 2);
+    player.g.rotation.y = st.id === 'pullup' ? Math.PI : Math.PI;
+    return;
   }
   if (nearHoop() && !S.shot && S.shotCd <= 0) shoot();
 }
@@ -457,13 +604,13 @@ function shoot() {
   const make = Math.random() < Math.max(0.2, 0.75 - dist * 0.07);
   const to = HOOP.clone();
   if (!make) to.add(new THREE.Vector3((Math.random() - 0.5) * 2.2, 0.3, -0.5));
-  const watchers = npcs.filter(n => n.g.position.distanceTo(player.g.position) < 14).length;
+  const watchers = audience(14);
   S.shot = { from, to, t: 0, make, dist, watchers };
   ball.visible = true; ball.position.copy(from);
   player.g.rotation.y = Math.atan2(HOOP.x - from.x, HOOP.z - from.z);
 }
 function toggleLean() {
-  if (!S.running || S.dialog) return;
+  if (!S.running || S.dialog || S.busy) return;
   if (S.leaning) { S.leaning = false; return; }
   if (!nearWall()) return pop('Find the school wall to lean on', '#fff', player.g.position);
   S.leaning = true; player.g.position.z = -21.2; player.g.rotation.y = 0;
@@ -472,13 +619,17 @@ function toggleLean() {
 // ---------- input ----------
 const keys = {};
 addEventListener('keydown', e => {
+  if (e.target.matches && e.target.matches('input,textarea,select')) return;
   const k = e.key.toLowerCase(); keys[k] = true;
   if (k === 'e') interact();
   if (k === 'f') toggleLean();
-  if (S.dialog && ! S.answered && '1234'.includes(k)) choose(S.opts[+k - 1]);
+  if (k === '`' && NET.role === 'admin') { const a = $('admin'); a.style.display = a.style.display === 'block' ? 'none' : 'block'; refreshAdmin(); }
+  if (k === 'g' && NET.role === 'admin') adminGrab();
+  if (S.dialog && !S.answered && '1234'.includes(k)) choose(S.opts[+k - 1]);
   if (k === 'escape' && S.dialog && !S.answered) closeDialog();
 });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let drag = null;
 renderer.domElement.addEventListener('pointerdown', e => drag = e.clientX);
 addEventListener('pointerup', () => drag = null);
@@ -487,7 +638,7 @@ addEventListener('pointermove', e => { if (drag !== null) { camYaw -= (e.clientX
 // ---------- loop ----------
 const clk = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 10, 22);
-let lastSec = -1;
+let lastSec = -1, movingNow = false;
 function tick() {
   const dt = Math.min(clk.getDelta(), 0.05);
   elapsed += dt;
@@ -500,11 +651,13 @@ function tick() {
 
     let f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
     let r = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
-    if (S.dialog || S.shot) f = r = 0;
+    if (S.dialog || S.shot || S.busy || NET.carried) f = r = 0;
     const moving = f || r;
+    movingNow = !!moving;
     if (moving && S.leaning) S.leaning = false;
+    const mewing = keys.m && !S.dialog && !S.busy;
     if (moving) {
-      const sp = (keys.shift ? 11 : 7) * dt, l = Math.hypot(f, r);
+      const sp = (keys.shift ? 11 : 7) * (mewing ? 0.5 : 1) * dt, l = Math.hypot(f, r);
       const dx = (-Math.sin(camYaw) * f + Math.cos(camYaw) * r) / l * sp;
       const dz = (-Math.cos(camYaw) * f - Math.sin(camYaw) * r) / l * sp;
       if (!blocked(P.x + dx, P.z)) P.x += dx;
@@ -512,6 +665,29 @@ function tick() {
       player.g.rotation.y = Math.atan2(dx, dz);
     }
     animateWalk(player, moving, dt);
+    if (NET.carrying) player.armL.rotation.x = player.armR.rotation.x = Math.PI;
+    if (NET.carried) { player.legL.rotation.x = Math.sin(elapsed * 14) * 0.7; player.legR.rotation.x = -player.legL.rotation.x; }
+
+    // mewing
+    if (mewing) {
+      S.mewTick += dt;
+      if (S.mewTick > 2) { S.mewTick = 0; addLooks(10, 'mewing'); }
+    } else S.mewTick = 0;
+
+    // looksmaxxing station animation
+    if (S.busy) {
+      const b = S.busy; b.t -= dt;
+      const ph = (1.4 - b.t) * 9;
+      if (b.st.id === 'mirror') { player.armR.rotation.x = Math.PI + Math.sin(ph) * 0.3; player.armL.rotation.x = Math.PI - 0.3; }
+      if (b.st.id === 'fountain') { player.g.rotation.x = 0.35; }
+      if (b.st.id === 'pullup') { player.armL.rotation.x = player.armR.rotation.x = Math.PI; P.y = 0.6 + Math.abs(Math.sin(ph * 0.6)) * 0.8; }
+      if (b.t <= 0) {
+        P.y = 0; player.g.rotation.x = 0;
+        S.cds[b.st.id] = elapsed + b.st.cd;
+        S.busy = null;
+        addLooks(b.st.xp, b.st.done);
+      }
+    }
 
     if (S.leaning) {
       player.armL.rotation.x = player.armR.rotation.x = -0.4;
@@ -520,14 +696,24 @@ function tick() {
       S.leanTick += dt;
       if (S.leanTick > 1.5) {
         S.leanTick = 0;
-        const w = npcs.filter(n => n.g.position.distanceTo(P) < 16).length;
+        const w = audience(16);
         if (w) gain(w * 8, P, `${w} watching`); else pop('nobody\'s watching...', '#fff', P);
       }
-    } else { player.armL.rotation.z = player.armR.rotation.z = 0; player.g.rotation.x = 0; }
+    } else if (!S.busy) { player.armL.rotation.z = player.armR.rotation.z = 0; player.g.rotation.x = 0; }
+
+    // high looks = people do double takes
+    S.dtTick += dt;
+    if (S.dtTick > 5) {
+      S.dtTick = 0;
+      if (S.lvl >= 5 && !S.dialog) {
+        const n = npcs.find(n => n.g.position.distanceTo(P) < 5);
+        if (n) gain(S.lvl * 3, n.g.position, 'double take');
+      }
+    }
 
     if (shadesPick.visible && P.distanceTo(shadesPick.position.clone().setY(0)) < 1.8) {
       shadesPick.visible = false; player.shades.visible = true; S.mult = 1.5;
-      $('mult').style.display = 'block'; flash('🕶 SHADES ACQUIRED'); gain(60, P, 'drip');
+      flash('🕶 SHADES ACQUIRED'); gain(60, P, 'drip'); addLooks(20, 'drip');
     }
 
     if (S.shot) {
@@ -545,8 +731,11 @@ function tick() {
 
     let msg = '';
     if (!S.dialog) {
-      const n = nearestNpc();
-      if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}`;
+      const n = nearestNpc(), st = nearStation();
+      if (S.busy) msg = 'Looksmaxxing in progress...';
+      else if (mewing) msg = 'Mewing 🤫 · looks XP every 2s · walking slower';
+      else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}`;
+      else if (st) msg = stationReady(st) ? `<kbd>E</kbd> ${st.label} (+${st.xp} looks XP)` : `${st.label} · ready in ${Math.ceil(S.cds[st.id] - elapsed)}s`;
       else if (nearHoop() && !S.shot) msg = '<kbd>E</kbd> shoot your shot (crowds boost the payout)';
       else if (S.leaning) msg = 'Leaning. Farming aura from anyone watching. Move to stop.';
       else if (nearWall()) msg = '<kbd>F</kbd> lean on the wall coolly';
@@ -572,7 +761,39 @@ function tick() {
     animateWalk(n, moving, dt);
   });
 
-  ring.position.set(P.x, 0.08, P.z); ring.rotation.z += dt * 1.5;
+  // other players in the live yard
+  NET.remotes.forEach(r => {
+    const g = r.g.position, k = Math.min(1, dt * 10);
+    const mv = Math.hypot(r.tx - g.x, r.tz - g.z) > 0.05;
+    g.x += (r.tx - g.x) * k; g.y += (r.ty - g.y) * k; g.z += (r.tz - g.z) * k;
+    r.g.rotation.y = r.ry;
+    animateWalk(r, mv || r.anim, dt);
+  });
+  if (NET.ws && NET.ws.readyState === 1) {
+    NET.sendT += dt; NET.statT += dt; NET.rtcT += dt;
+    const peers = [...NET.remotes.values()], direct = r => r.dc && r.dc.readyState === 'open';
+    const relay = peers.filter(r => !direct(r)).map(r => r.id);
+    const toPeers = m => { const s = JSON.stringify(m); peers.forEach(r => { if (direct(r)) try { r.dc.send(s); } catch {} }); };
+    if (NET.sendT > 0.1 && !NET.carried) {
+      NET.sendT = 0;
+      const m = { t: 'pos', x: +P.x.toFixed(2), z: +P.z.toFixed(2), ry: +player.g.rotation.y.toFixed(2), anim: movingNow ? 1 : 0 };
+      toPeers(m);
+      // only players we can't reach directly go through Cloudflare (plus the admin while carrying someone)
+      if (relay.length || NET.carrying) send({ ...m, to: relay });
+    }
+    const st = `${Math.round(S.aura)}|${S.lvl}`;
+    if (NET.statT > 1 && (st !== NET.lastStats || NET.statT > 4)) {
+      NET.statT = 0; NET.lastStats = st;
+      const m = { t: 'stats', aura: Math.round(S.aura), lvl: S.lvl };
+      toPeers(m); if (relay.length) send({ ...m, to: relay });
+    }
+    // retry direct links that never connected
+    if (NET.rtcT > 6) { NET.rtcT = 0; peers.forEach(r => { if (!r.pc && NET.id < r.id) peer(r.id, true); }); }
+    const nd = peers.filter(direct).length;
+    $('netStat').textContent = `🟢 ${peers.length + 1} online · ${nd} direct · ${peers.length - nd} via cloud`;
+  } else $('netStat').textContent = NET.online ? '🟡 reconnecting...' : '';
+
+  ring.position.set(P.x, 0.08 + P.y, P.z); ring.rotation.z += dt * 1.5;
   ringMat.color.set(rankOf(S.aura).r[2]);
   ringMat.opacity = S.aura > 0 ? Math.min(0.9, 0.15 + S.aura / 2000) : 0;
   ring.scale.setScalar(1 + Math.min(1.2, Math.max(0, S.aura) / 2500) + Math.sin(elapsed * 3) * 0.05);
@@ -601,19 +822,270 @@ function tick() {
 }
 
 function end() {
-  S.running = false; S.time = 0; closeDialog(); $('prompt').style.display = 'none';
+  S.running = false; S.time = 0; S.busy = null; player.g.position.y = 0; closeDialog(); $('prompt').style.display = 'none';
   const { r } = rankOf(S.aura);
-  const best = Math.max(S.best, Math.round(S.aura)); localStorage.setItem('auraBest', best);
+  const best = Math.max(S.best, Math.round(S.aura));
+  if (!NET.online) localStorage.setItem('auraBest', best);
+  renderBoard(null);
+  if (NET.online) api('/api/score', { aura: Math.round(S.aura) })
+    .then(j => { NET.acct.best = j.best; return api('/api/leaderboard'); })
+    .then(j => renderBoard(j.top)).catch(() => renderBoard([]));
   $('endAura').textContent = Math.round(S.aura);
-  $('endRank').textContent = r[1];
-  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this recess for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Best run: ${best}.`;
+  $('endRank').textContent = `${r[1]} · Looks Lv ${S.lvl}`;
+  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this recess for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Face card: ${LOOKS[S.lvl - 1]}. Best run: ${best}.`;
   $('end').style.display = 'flex';
+  renderDaily();
 }
 
-$('goBtn').onclick = () => { $('start').style.display = 'none'; S.running = true; clk.getDelta(); };
-$('againBtn').onclick = () => { $('end').style.display = 'none'; reset(); S.running = true; };
+// ---------- daily rewards ----------
+const DAILY = [
+  { label: '+50 aura', aura: 50 }, { label: '+40 looks', looks: 40 }, { label: '+100 aura', aura: 100 },
+  { label: '+20s recess', time: 20 }, { label: '+80 looks', looks: 80 }, { label: '+200 aura', aura: 200 },
+  { label: 'Shades + 250 aura', aura: 250, shades: true },
+];
+const dayKey = (off = 0) => new Date(Date.now() - off * 864e5).toLocaleDateString('en-CA');
+const loadDaily = () => JSON.parse(localStorage.getItem('auraDaily') || '{"streak":0,"last":""}');
+function dailyStatus() {
+  if (NET.online && NET.acct) return { claimed: NET.acct.daily.claimed, day: NET.acct.daily.day };
+  const d = loadDaily(), claimed = d.last === dayKey();
+  const day = claimed ? d.streak : (d.last === dayKey(1) ? d.streak % 7 + 1 : 1);
+  return { claimed, day };
+}
+function renderDaily() {
+  const { claimed, day } = dailyStatus();
+  const pending = JSON.parse(localStorage.getItem('auraPending') || 'null');
+  const tiles = DAILY.map((r, i) => {
+    const n = i + 1, cls = n < day || (claimed && n === day) ? 'done' : n === day ? 'now' : '';
+    return `<div class="day ${cls}"><b>D${n}</b>${r.label}</div>`;
+  }).join('');
+  const note = pending ? `Next run starts with: ${pending.label}` : claimed ? 'Come back tomorrow to keep your streak.' : 'Miss a day and your streak resets to Day 1.';
+  document.querySelectorAll('.dailyBox').forEach(el => {
+    el.innerHTML = `<div class="dt">🎁 Daily Reward · Day ${day} streak</div><div class="days">${tiles}</div>
+      <button class="claim" ${claimed ? 'disabled' : ''}>${claimed ? 'Claimed ✓' : `Claim Day ${day}: ${DAILY[day - 1].label}`}</button>
+      <div class="dnote">${note}</div>`;
+    el.querySelector('.claim').onclick = claimDaily;
+  });
+}
+async function claimDaily() {
+  const { claimed, day } = dailyStatus(); if (claimed) return;
+  if (NET.online) { try { NET.acct.daily = await api('/api/daily', {}); } catch (e) { return flash(e.message.toUpperCase()); } }
+  else localStorage.setItem('auraDaily', JSON.stringify({ streak: day, last: dayKey() }));
+  localStorage.setItem('auraPending', JSON.stringify(DAILY[day - 1]));
+  renderDaily();
+}
+function applyPending() {
+  const p = JSON.parse(localStorage.getItem('auraPending') || 'null'); if (!p) return;
+  localStorage.removeItem('auraPending');
+  if (p.aura) S.aura += p.aura;
+  if (p.time) S.time += p.time;
+  if (p.shades) { shadesPick.visible = false; player.shades.visible = true; S.mult = 1.5; }
+  if (p.looks) addLooks(p.looks, 'daily');
+  flash(`🎁 DAILY: ${p.label.toUpperCase()}`);
+  updateHud();
+}
+
+// ---------- live yard: accounts + multiplayer ----------
+async function api(path, body) {
+  const r = await fetch(SERVER + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'content-type': 'application/json', ...(NET.token ? { authorization: 'Bearer ' + NET.token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Could not reach the server');
+  return j;
+}
+const send = m => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); };
+const audience = range => npcs.filter(n => n.g.position.distanceTo(player.g.position) < range).length
+  + [...NET.remotes.values()].filter(r => r.g.position.distanceTo(player.g.position) < range).length;
+
+function hashColor(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return new THREE.Color().setHSL((h % 360) / 360, 0.65, 0.55).getHex(); }
+function addRemote(p) {
+  if (NET.remotes.has(p.id)) return;
+  const r = makePerson({ shirt: hashColor(p.name), pants: 0x2b2b44, skin: 0xe0ac69, hair: hashColor(p.name + '#') });
+  Object.assign(r, { id: p.id, name: p.name, tx: p.x, ty: p.y || 0, tz: p.z, ry: p.ry || 0, anim: 0, tag: null });
+  r.g.position.set(p.x, p.y || 0, p.z);
+  setRemoteLabel(r, p.aura || 0);
+  NET.remotes.set(p.id, r); applyScales(); refreshAdmin();
+  if (NET.id < p.id) peer(p.id, true);
+}
+// direct player-to-player links (WebRTC). On the same Wi-Fi these stay on the local network.
+// Cloudflare only passes the short "hello, here's how to reach me" messages.
+const RTC_CFG = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
+function closePeer(r) { try { r.dc && r.dc.close(); r.pc && r.pc.close(); } catch {} r.pc = r.dc = null; r.ice = []; }
+function peer(id, initiator) {
+  const r = NET.remotes.get(id); if (!r || typeof RTCPeerConnection === 'undefined') return;
+  closePeer(r);
+  const pc = new RTCPeerConnection(RTC_CFG); r.pc = pc; r.ice = [];
+  pc.onicecandidate = e => { if (e.candidate) send({ t: 'rtc', to: id, data: { candidate: e.candidate } }); };
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState) && r.pc === pc) closePeer(r); };
+  const setup = dc => { r.dc = dc; dc.onmessage = e => { try { onPeer(id, JSON.parse(e.data)); } catch {} }; };
+  if (initiator) {
+    setup(pc.createDataChannel('yard', { ordered: false, maxRetransmits: 0 }));
+    pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => send({ t: 'rtc', to: id, data: { sdp: pc.localDescription } })).catch(() => {});
+  } else pc.ondatachannel = e => setup(e.channel);
+}
+async function onRtc(from, data) {
+  const r = NET.remotes.get(from); if (!r) return;
+  try {
+    if (data.sdp) {
+      if (data.sdp.type === 'offer') peer(from, false);
+      const pc = r.pc; if (!pc) return;
+      await pc.setRemoteDescription(data.sdp);
+      for (const c of r.ice.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+      if (data.sdp.type === 'offer') { await pc.setLocalDescription(await pc.createAnswer()); send({ t: 'rtc', to: from, data: { sdp: pc.localDescription } }); }
+    } else if (data.candidate && r.pc) {
+      if (r.pc.remoteDescription) await r.pc.addIceCandidate(data.candidate).catch(() => {}); else r.ice.push(data.candidate);
+    }
+  } catch {}
+}
+function onPeer(id, m) {
+  const r = NET.remotes.get(id); if (!r) return;
+  if (m.t === 'pos') Object.assign(r, { tx: m.x, ty: 0, tz: m.z, ry: m.ry, anim: m.anim });
+  if (m.t === 'stats') setRemoteLabel(r, m.aura);
+}
+function setRemoteLabel(r, aura) {
+  if (r.tag) { r.g.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); }
+  r.tag = label(`${r.name} · ${Math.round(aura)} aura`, '#1d1a2f'); r.g.add(r.tag);
+}
+function removeRemote(id) { const r = NET.remotes.get(id); if (!r) return; closePeer(r); scene.remove(r.g); NET.remotes.delete(id); if (NET.carrying === r.name) NET.carrying = null; refreshAdmin(); }
+const scaleFor = id => NET.scales[id] || NET.scales['*'] || { w: 1, h: 1 };
+function applyScales() {
+  const own = scaleFor(NET.id); player.g.scale.set(own.w, own.h, own.w);
+  NET.remotes.forEach(r => { const s = scaleFor(r.id); r.g.scale.set(s.w, s.h, s.w); });
+  const all = NET.scales['*'] || { w: 1, h: 1 }; npcs.forEach(n => n.g.scale.set(all.w, all.h, all.w));
+}
+function announce(text) { const a = $('announce'); a.textContent = text ? `📣 ${text}` : ''; a.style.display = text ? 'block' : 'none'; }
+function applyGift(g) {
+  if (g.aura) { S.aura += g.aura; pop(`${g.aura > 0 ? '+' : ''}${g.aura} AURA · admin gift`, g.aura > 0 ? '#c6ff3d' : '#ff4f7b', player.g.position); }
+  if (g.looks) addLooks(g.looks, 'admin gift');
+  flash('🎁 GIFT FROM THE ADMIN'); updateHud();
+}
+
+function connectWS() {
+  const ws = new WebSocket(SERVER.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(NET.token));
+  NET.ws = ws;
+  ws.onmessage = e => { try { onNet(JSON.parse(e.data)); } catch {} };
+  ws.onclose = ev => {
+    if (NET.ws === ws) NET.ws = null;
+    [...NET.remotes.keys()].forEach(removeRemote);
+    if (NET.banned) return;
+    if (ev.code === 4000) return announce('You logged in somewhere else, so this tab left the yard.');
+    if (NET.online) setTimeout(() => NET.online && !NET.ws && connectWS(), 3000);
+  };
+}
+function onNet(m) {
+  if (m.t === 'welcome') {
+    NET.id = m.id; NET.role = m.role; NET.scales = m.scales || {};    m.players.forEach(addRemote); applyScales(); announce(m.announcement);
+    if (NET.role === 'admin') { flash('ADMIN · PRESS ` FOR THE PANEL'); refreshAdmin(); }
+  }
+  if (m.t === 'join') addRemote(m.p);
+  if (m.t === 'rtc') onRtc(m.from, m.data);
+  if (m.t === 'leave') removeRemote(m.id);
+  if (m.t === 'pos') {
+    if (m.id === NET.id) { if (m.forced) player.g.position.set(m.x, m.y, m.z); return; }
+    const r = NET.remotes.get(m.id); if (r) Object.assign(r, { tx: m.x, ty: m.y || 0, tz: m.z, ry: m.ry, anim: m.anim });
+  }
+  if (m.t === 'stats') { const r = NET.remotes.get(m.id); if (r) setRemoteLabel(r, m.aura); }
+  if (m.t === 'scale') { if (m.id === '*') NET.scales = { '*': { w: m.w, h: m.h } }; else NET.scales[m.id] = { w: m.w, h: m.h }; applyScales(); }
+  if (m.t === 'announce') announce(m.text);
+  if (m.t === 'gift') { if (S.running) applyGift(m); else NET.gifts.push(m); }
+  if (m.t === 'reset') { S.aura = 0; S.best = 0; if (NET.acct) NET.acct.best = 0; updateHud(); flash('SCORES RESET BY THE ADMIN'); }
+  if (m.t === 'carried') { NET.carried = m.on; if (!m.on) player.g.position.y = 0; flash(m.on ? 'YOU GOT PICKED UP 😳' : 'PUT DOWN'); }
+  if (m.t === 'banned') {
+    NET.banned = true; NET.online = false; localStorage.removeItem('auraToken');
+    S.running = false; ['start', 'end'].forEach(id => $(id).style.display = 'none');
+    $('login').style.display = 'flex'; $('loginErr').textContent = 'This account has been banned from the yard.';
+  }
+  if (m.t === 'adminMsg') $('aLog').textContent = m.text;
+}
+
+// admin tools: the server checks the role on every action, the panel is just the remote control
+function refreshAdmin() {
+  if (NET.role !== 'admin') return;
+  const names = [...NET.remotes.values()].map(r => r.name), sel = $('aTarget').value || '*';
+  $('aTarget').innerHTML = '<option value="*">Everyone (incl. NPCs)</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
+  $('aTarget').value = names.includes(sel) ? sel : '*';
+  $('aList').innerHTML = names.length ? names.map(n => `<div class="arow"><span>${esc(n)}</span>
+    <button data-a="${NET.carrying === n ? 'drop' : 'pickup'}" data-n="${esc(n)}">${NET.carrying === n ? 'Drop' : 'Pick up'}</button>
+    <button data-a="give" data-n="${esc(n)}">Gift</button><button data-a="reset" data-n="${esc(n)}">Reset</button>
+    <button data-a="ban" data-n="${esc(n)}">Ban</button></div>`).join('') : '<div class="dim">Nobody else is online right now.</div>';
+}
+function adminGrab() {
+  if (NET.carrying) { send({ t: 'admin', op: 'drop' }); NET.carrying = null; return refreshAdmin(); }
+  let best = null, bd = 3.5;
+  NET.remotes.forEach(r => { const d = r.g.position.distanceTo(player.g.position); if (d < bd) { bd = d; best = r; } });
+  if (!best) return pop('nobody close enough to pick up', '#fff', player.g.position);
+  send({ t: 'admin', op: 'pickup', name: best.name }); NET.carrying = best.name; refreshAdmin();
+}
+$('admin').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const a = b.dataset.a, n = b.dataset.n ?? $('aName').value.trim();
+  const adm = (op, x = {}) => send({ t: 'admin', op, ...x });
+  const gift = { aura: +$('aAura').value || 0, looks: +$('aLooks').value || 0 };
+  if (a === 'announce') adm('announce', { text: $('aText').value.trim() });
+  if (a === 'clear') adm('announce', { text: '' });
+  if (a === 'scale') adm('scale', { name: $('aTarget').value, w: +$('aW').value, h: +$('aH').value });
+  if (a === 'scaleReset') adm('scale', { name: '*', w: 1, h: 1 });
+  if (a === 'giveAll') adm('give', { name: '*', ...gift });
+  if (a === 'give' && n) adm('give', { name: n, ...gift });
+  if (a === 'pickup') { adm('pickup', { name: n }); NET.carrying = n; }
+  if (a === 'drop') { adm('drop'); NET.carrying = null; }
+  if (a === 'reset' && n && confirm(`Reset ${n}'s score?`)) adm('reset', { name: n });
+  if (a === 'resetAll' && confirm('Reset EVERY player\'s score?')) adm('reset', { name: '*' });
+  if (a === 'ban' && n && confirm(`Ban ${n}?`)) adm('ban', { name: n });
+  if (a === 'unban' && n) adm('unban', { name: n });
+  refreshAdmin();
+});
+$('aClose').onclick = () => $('admin').style.display = 'none';
+$('aGhost').onchange = e => send({ t: 'admin', op: 'ghost', on: e.target.checked });
+const showWH = () => $('aWH').textContent = `${$('aW').value} × ${$('aH').value}`;
+$('aW').oninput = showWH; $('aH').oninput = showWH;
+
+function renderBoard(top) {
+  const b = $('board');
+  if (!NET.online) { b.innerHTML = SERVER ? '<span class="dim">Log in to get on the leaderboard.</span>' : ''; return; }
+  if (!top) { b.innerHTML = '<span class="dim">Loading leaderboard...</span>'; return; }
+  b.innerHTML = top.length ? `<b>🏆 Leaderboard</b><ol>${top.map(r => `<li>${esc(r.username)} · ${r.best}</li>`).join('')}</ol>` : '<span class="dim">No scores yet.</span>';
+}
+
+// login
+async function afterLogin() {
+  NET.acct = await api('/api/me');
+  NET.role = NET.acct.role; NET.online = true; S.best = NET.acct.best;
+  connectWS();
+  $('whoami').innerHTML = `Logged in as <b>${esc(NET.acct.name)}</b> · <a href="#" id="logout">log out</a>`;
+  $('logout').onclick = e => { e.preventDefault(); localStorage.removeItem('auraToken'); location.reload(); };
+  $('login').style.display = 'none'; $('start').style.display = 'flex';
+  renderDaily();
+}
+async function doAuth(kind) {
+  $('loginErr').textContent = '';
+  try {
+    const j = await api('/api/' + kind, { username: $('lu').value.trim(), password: $('lp').value });
+    NET.token = j.token; localStorage.setItem('auraToken', j.token);
+    await afterLogin();
+  } catch (e) { $('loginErr').textContent = e.message; }
+}
+$('loginBtn').onclick = () => doAuth('login');
+$('signupBtn').onclick = () => doAuth('register');
+$('lp').addEventListener('keydown', e => { if (e.key === 'Enter') doAuth('login'); });
+$('offlineBtn').onclick = () => { $('login').style.display = 'none'; $('start').style.display = 'flex'; $('whoami').textContent = 'Playing offline'; };
+async function boot() {
+  if (!SERVER) {
+    $('loginNote').innerHTML = 'Online play isn\'t switched on yet. Once the Cloudflare server is set up, log in here to join the live yard.';
+    ['lu', 'lp', 'loginBtn', 'signupBtn'].forEach(id => $(id).disabled = true);
+    $('offlineBtn').textContent = 'play offline';
+  } else if (NET.token) { try { return await afterLogin(); } catch { localStorage.removeItem('auraToken'); NET.token = null; } }
+  $('login').style.display = 'flex';
+}
+
+$('goBtn').onclick = () => { $('start').style.display = 'none'; S.running = true; applyPending(); NET.gifts.splice(0).forEach(applyGift); clk.getDelta(); };
+$('againBtn').onclick = () => { $('end').style.display = 'none'; reset(); applyScales(); S.running = true; applyPending(); NET.gifts.splice(0).forEach(applyGift); };
 reset();
+renderDaily();
 tick();
+boot();
 </script>
 </body>
 </html>
