@@ -1,0 +1,16 @@
+name = "aura-farm"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aura-farm"
+database_id = "6effb726-c7d8-4d16-af9c-a77f32fe39a5"
+
+[[durable_objects.bindings]]
+name = "YARD"
+class_name = "Yard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Yard"]
