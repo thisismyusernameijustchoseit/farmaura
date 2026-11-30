@@ -64,12 +64,7 @@ export default {
       if (pathname === '/api/register' && req.method === 'POST') return await register(req, env);
       if (pathname === '/api/login' && req.method === 'POST') return await login(req, env);
       if (pathname === '/api/me') return await withUser(req, env, u => json({ name: u.username, role: u.role, best: u.best, daily: dailyInfo(u) }));
-      if (pathname === '/api/score' && req.method === 'POST') return await withUser(req, env, async u => {
-        const { aura } = await req.json().catch(() => ({}));
-        const best = Math.max(u.best, Math.round(num(aura, 0, 50000)));
-        await env.DB.prepare('UPDATE users SET best = ? WHERE id = ?').bind(best, u.id).run();
-        return json({ best });
-      });
+      // scores are saved through the live yard connection, which checks the recess timer
       if (pathname === '/api/daily' && req.method === 'POST') return await withUser(req, env, async u => {
         const d = dailyInfo(u);
         if (d.claimed) return json({ error: 'Already claimed today' }, 409);
@@ -87,8 +82,17 @@ export default {
 
 // One shared yard. Every connected player lives here while they're online.
 export class Yard {
-  constructor(state, env) { this.env = env; this.players = new Map(); this.scales = {}; this.carry = null; this.announcement = ''; }
-  pub(p) { return { id: p.uid, name: p.name, x: p.x, y: p.y, z: p.z, ry: p.ry, aura: p.aura, lvl: p.lvl }; }
+  constructor(state, env) { this.env = env; this.players = new Map(); this.scales = {}; this.carry = null; this.announcement = ''; this.runs = new Map(); this.god = null; }
+  godInfo() { const g = this.god && this.byUid(this.god); return g ? { id: g.p.uid, name: g.p.name } : null; }
+  endGod() {
+    if (!this.god) return;
+    const id = this.god, g = this.byUid(id), s = this.scales['*'] || { w: 1, h: 1 };
+    this.god = null;
+    if (this.scales[id]) { delete this.scales[id]; this.all({ t: 'scale', id, ...s }); }
+    if (g) { g.p.fx = { laser: false, fly: false }; this.from(g.p, { t: 'fx', id, ...g.p.fx }); }
+    this.all({ t: 'god', id: null });
+  }
+  pub(p) { return { id: p.uid, name: p.name, x: p.x, y: p.y, z: p.z, ry: p.ry, aura: p.aura, lvl: p.lvl, fx: p.fx }; }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
   // send to everyone except one socket; ghost-mode admins are only visible to other admins
   from(p, m, except) { for (const [ws, q] of this.players) if (ws !== except && (!p.ghost || q.role === 'admin')) this.send(ws, m); }
@@ -112,10 +116,10 @@ export class Yard {
     const p = { uid: u.id, name: u.username, role: u.role, x: 0, y: 0, z: 8, ry: Math.PI, aura: 0, lvl: 1, anim: 0, ghost: false };
     const others = [...this.players.values()].filter(q => !q.ghost || p.role === 'admin').map(q => this.pub(q));
     this.players.set(ws, p);
-    this.send(ws, { t: 'welcome', id: p.uid, role: p.role, players: others, scales: this.scales, announcement: this.announcement });
+    this.send(ws, { t: 'welcome', id: p.uid, role: p.role, players: others, scales: this.scales, announcement: this.announcement, god: this.godInfo() });
     this.from(p, { t: 'join', p: this.pub(p) }, ws);
     ws.addEventListener('message', e => this.onMessage(ws, e.data).catch(() => {}));
-    const bye = () => { if (this.players.get(ws) !== p) return; this.drop(p); this.players.delete(ws); this.from(p, { t: 'leave', id: p.uid }); };
+    const bye = () => { if (this.players.get(ws) !== p) return; if (this.god === p.uid) this.endGod(); this.drop(p); this.players.delete(ws); this.from(p, { t: 'leave', id: p.uid }); };
     ws.addEventListener('close', bye);
     ws.addEventListener('error', bye);
     return new Response(null, { status: 101, webSocket: client });
@@ -136,8 +140,10 @@ export class Yard {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'pos') {
       if (this.carry && this.carry.target === p.uid) return;
-      Object.assign(p, { x: num(m.x, -50, 50), y: 0, z: num(m.z, -50, 50), ry: num(m.ry, -10, 10), anim: m.anim ? 1 : 0 });
-      this.relay(ws, p, m, { t: 'pos', id: p.uid, x: p.x, y: 0, z: p.z, ry: p.ry, anim: p.anim });
+      const free = p.role === 'admin' || this.god === p.uid;
+      Object.assign(p, { x: num(m.x, -50, 50), y: free ? num(m.y, 0, 30) : 0, z: num(m.z, -50, 50), ry: num(m.ry, -10, 10), anim: m.anim ? 1 : 0 });
+      const la = free && Array.isArray(m.la) ? [num(m.la[0], -4, 4), num(m.la[1], -7, 7)] : undefined;
+      this.relay(ws, p, m, { t: 'pos', id: p.uid, x: p.x, y: p.y, z: p.z, ry: p.ry, anim: p.anim, la });
       if (this.carry && this.carry.by === p.uid) {
         const t = this.byUid(this.carry.target);
         if (t) { Object.assign(t.p, { x: p.x, y: 3.6, z: p.z, ry: p.ry }); this.from(t.p, { t: 'pos', id: t.p.uid, x: p.x, y: 3.6, z: p.z, ry: p.ry, forced: true }); }
@@ -149,7 +155,23 @@ export class Yard {
       // pass connection setup messages between two players so they can talk directly
       const t = this.byUid(m.to);
       if (t && (!p.ghost || t.p.role === 'admin')) this.send(t.ws, { t: 'rtc', from: p.uid, data: m.data });
-    } else if (m.t === 'admin' && p.role === 'admin') {
+    } else if (m.t === 'runStart') {
+      // the server's clock decides when recess ends, so pausing or editing the page doesn't buy extra time
+      const now = Date.now(), end = now + num(m.dur, 180, 200) * 1000;
+      this.runs.set(p.uid, { end, done: false });
+      this.send(ws, { t: 'run', now, end });
+    } else if (m.t === 'score') {
+      const run = this.runs.get(p.uid), now = Date.now();
+      if (!run || run.done) return this.send(ws, { t: 'scoreBad', reason: 'No recess on record for this score, so it wasn\'t saved.' });
+      if (now < run.end - 3000) return this.send(ws, { t: 'scoreBad', reason: 'Recess wasn\'t over yet, so the score wasn\'t saved.' });
+      if (now > run.end + 600000) return this.send(ws, { t: 'scoreBad', reason: 'That recess ended too long ago to save.' });
+      run.done = true;
+      const aura = Math.round(num(m.aura, 0, 50000));
+      const u = await this.env.DB.prepare('SELECT best FROM users WHERE id = ?').bind(p.uid).first();
+      const best = Math.max(u ? u.best : 0, aura);
+      await this.env.DB.prepare('UPDATE users SET best = ? WHERE id = ?').bind(best, p.uid).run();
+      this.send(ws, { t: 'scoreOk', best });
+    } else if (m.t === 'admin' && (p.role === 'admin' || (this.god === p.uid && ['fx', 'zap', 'pickup', 'drop'].includes(m.op)))) {
       await this.admin(ws, p, m);
     }
   }
@@ -165,6 +187,7 @@ export class Yard {
     if (m.op === 'ban') {
       const r = await DB.prepare("UPDATE users SET banned = 1 WHERE username_lower = ? AND role != 'admin'").bind(name).run();
       if (target && target.p.role !== 'admin') {
+        if (this.god === target.p.uid) this.endGod();
         this.send(target.ws, { t: 'banned' }); this.drop(target.p); this.players.delete(target.ws);
         this.from(target.p, { t: 'leave', id: target.p.uid });
         try { target.ws.close(4001, 'Banned'); } catch {}
@@ -201,6 +224,26 @@ export class Yard {
       return say(`Picked up ${target.p.name}`);
     }
     if (m.op === 'drop') { this.drop(me); return say('Put them down'); }
+    if (m.op === 'god') {
+      if (!target) return say(`${m.name} isn't online`);
+      this.endGod();
+      this.god = target.p.uid; target.p.fx = { laser: true, fly: false };
+      this.scales[target.p.uid] = { w: 4, h: 4 };
+      this.all({ t: 'scale', id: target.p.uid, w: 4, h: 4 });
+      this.from(target.p, { t: 'fx', id: target.p.uid, ...target.p.fx });
+      this.all({ t: 'god', id: target.p.uid, name: target.p.name });
+      return say(`${target.p.name} is now a god`);
+    }
+    if (m.op === 'ungod') { this.endGod(); return say('God mode ended'); }
+    if (m.op === 'fx') {
+      me.fx = { laser: !!m.laser, fly: !!m.fly };
+      this.from(me, { t: 'fx', id: me.uid, ...me.fx }, ws);
+      return;
+    }
+    if (m.op === 'zap') {
+      if (target && target.p.uid !== me.uid) this.send(target.ws, { t: 'zapped', x: num(m.x, -50, 50), z: num(m.z, -50, 50) });
+      return;
+    }
     if (m.op === 'ghost') {
       me.ghost = !!m.on;
       for (const [w, q] of this.players) if (w !== ws && q.role !== 'admin') this.send(w, me.ghost ? { t: 'leave', id: me.uid } : { t: 'join', p: this.pub(me) });
