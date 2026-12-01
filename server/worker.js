@@ -21,17 +21,40 @@ async function userFromToken(env, token) {
   const [uid, exp, sig] = String(token || '').split('.');
   if (!sig || Number(exp) < Date.now() || !same(sig, await sign(env, `${uid}.${exp}`))) return null;
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(Number(uid)).first();
-  return u && !u.banned && u.approved !== 0 ? u : null;
+  return u && !activeBan(u) && u.approved !== 0 ? u : null;
+}
+// a ban with ban_until set is a timeout: it stops counting once that time has passed
+const activeBan = u => !!u.banned && !(u.ban_until > 0 && u.ban_until <= Date.now());
+function timeLeft(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
+}
+function banText(u) {
+  const timed = u.ban_until > 0;
+  return (timed ? `You're timed out for another ${timeLeft(u.ban_until - Date.now())}` : 'This account has been banned')
+    + (u.ban_reason ? `. Reason: ${u.ban_reason}` : '');
+}
+// mins = 0 means a permanent ban
+async function setBan(env, id, on, reason = '', mins = 0) {
+  const until = on && mins > 0 ? Date.now() + mins * 60000 : 0;
+  const run = () => env.DB.prepare('UPDATE users SET banned = ?, ban_reason = ?, ban_until = ? WHERE id = ?')
+    .bind(on ? 1 : 0, on ? String(reason).slice(0, 200) : '', until, id).run();
+  try { await run(); } catch { await ensureColumns(env); await run(); }
+  return { reason: on ? String(reason).slice(0, 200) : '', until };
 }
 const bearer = req => (req.headers.get('authorization') || '').replace(/^Bearer /, '');
 const isAdminName = (env, name) => !!env.ADMIN_USERNAME && name.toLowerCase() === env.ADMIN_USERNAME.toLowerCase();
 // every admin power is its own permission; the owner (ADMIN_USERNAME) always has all of them
-const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'admins'];
+const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'delete', 'admins'];
 const permsOf = (env, u) => isAdminName(env, u.username) ? [...PERMS] : String(u.perms || '').split(',').filter(p => PERMS.includes(p));
 async function getSetting(env, key) {
   try { const r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first(); return r ? r.value : null; } catch { return null; }
 }
-const setSetting = (env, key, value) => env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value).run();
+// creates the settings table on first use, in case the database update didn't add it
+async function setSetting(env, key, value) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)').run();
+  return env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value).run();
+}
 function dailyInfo(u) {
   const claimed = u.daily_last === today();
   return { claimed, day: claimed ? u.daily_streak : (u.daily_last === today(1) ? u.daily_streak % 7 + 1 : 1) };
@@ -44,20 +67,40 @@ async function register(req, env) {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const role = isAdminName(env, username) ? 'admin' : 'player';
   const needsApproval = role !== 'admin' && await getSetting(env, 'require_approval') === '1';
-  try {
-    const sql = needsApproval
-      ? 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at, approved) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      : 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)';
-    const r = await env.DB.prepare(sql).bind(username, username.toLowerCase(), await hashPw(password, salt), salt, role, Date.now()).run();
-    if (needsApproval) return json({ pending: true, message: 'Account created! An admin needs to approve it before you can play.' });
-    return json({ token: await makeToken(env, r.meta.last_row_id) });
-  } catch { return json({ error: 'That username is taken' }, 409); }
+  const sql = needsApproval
+    ? 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at, approved) VALUES (?, ?, ?, ?, ?, ?, 0)'
+    : 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)';
+  const insert = async () => env.DB.prepare(sql).bind(username, username.toLowerCase(), await hashPw(password, salt), salt, role, Date.now()).run();
+  let r;
+  try { r = await insert(); }
+  catch (e) {
+    const msg = String(e && e.message || e);
+    if (/UNIQUE/i.test(msg)) return json({ error: 'That username is taken' }, 409);
+    // the database is missing the newer columns: add them and try once more
+    if (/column/i.test(msg)) {
+      await ensureColumns(env);
+      try { r = await insert(); } catch (e2) {
+        return json({ error: /UNIQUE/i.test(String(e2 && e2.message)) ? 'That username is taken' : 'Sign-up failed: ' + String(e2 && e2.message || e2) }, 500);
+      }
+    } else return json({ error: 'Sign-up failed: ' + msg }, 500);
+  }
+  if (needsApproval) return json({ pending: true, message: 'Account created! An admin needs to approve it before you can play.' });
+  return json({ token: await makeToken(env, r.meta.last_row_id) });
+}
+// adds the columns from the database update if they're missing (errors mean they already exist)
+async function ensureColumns(env) {
+  for (const q of ["ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 1',
+    'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)',
+    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0']) {
+    try { await env.DB.prepare(q).run(); } catch {}
+  }
 }
 async function login(req, env) {
   const { username = '', password = '' } = await req.json().catch(() => ({}));
   const u = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
   if (!u || !same(u.pass_hash, await hashPw(String(password), u.salt))) return json({ error: 'Wrong username or password' }, 401);
-  if (u.banned) return json({ error: 'This account has been banned' }, 403);
+  if (activeBan(u)) return json({ error: banText(u) }, 403);
+  if (u.banned) await setBan(env, u.id, false); // timeout is over
   if (u.approved === 0) return json({ error: 'Your account is waiting for an admin to approve it' }, 403);
   if (isAdminName(env, u.username) && u.role !== 'admin') await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(u.id).run();
   return json({ token: await makeToken(env, u.id) });
@@ -75,17 +118,18 @@ async function adminApi(req, env, u, route) {
   const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   const name = String(body.username || '').toLowerCase();
   // tell the live yard so online players feel the change straight away
-  const yard = op => env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op, name }) }).catch(() => {});
+  const yard = (op, extra = {}) => env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op, name, ...extra }) }).catch(() => {});
   if (route === 'overview') {
     const { results } = await env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 1000').all();
     return json({
       me: { name: u.username, owner, perms: mine }, perms: PERMS,
       requireApproval: await getSetting(env, 'require_approval') === '1',
-      users: results.map(r => ({ username: r.username, owner: isAdminName(env, r.username), perms: permsOf(env, r), banned: !!r.banned, pending: r.approved === 0, best: r.best, created: r.created_at })),
+      users: results.map(r => ({ username: r.username, owner: isAdminName(env, r.username), perms: permsOf(env, r), banned: activeBan(r), banReason: r.ban_reason || '', banUntil: activeBan(r) ? r.ban_until || 0 : 0, pending: r.approved === 0, best: r.best, created: r.created_at })),
     });
   }
   if (route === 'settings') {
     if (!can('approve')) return json({ error: 'You need the "Approve sign-ups" permission' }, 403);
+    await ensureColumns(env);
     await setSetting(env, 'require_approval', body.requireApproval ? '1' : '0');
     return json({ ok: true });
   }
@@ -110,8 +154,16 @@ async function adminApi(req, env, u, route) {
   if (route === 'ban') {
     if (!can('ban')) return json({ error: 'You need the "Ban players" permission' }, 403);
     if (tOwner || (tAdmin && !owner)) return json({ error: 'Only the owner can ban an admin' }, 403);
-    await env.DB.prepare('UPDATE users SET banned = ? WHERE id = ?').bind(body.banned ? 1 : 0, t.id).run();
-    if (body.banned) await yard('kick');
+    const b = await setBan(env, t.id, !!body.banned, body.reason, num(body.mins, 0, 527040));
+    if (body.banned) await yard('kick', b);
+    return json({ ok: true });
+  }
+  if (route === 'delete') {
+    if (!can('delete')) return json({ error: 'You need the "Delete accounts" permission' }, 403);
+    if (t.id === u.id) return json({ error: 'You can\'t delete your own account from here' }, 400);
+    if (tOwner || (tAdmin && !owner)) return json({ error: 'Only the owner can delete an admin' }, 403);
+    await yard('delete');
+    await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(t.id).run();
     return json({ ok: true });
   }
   if (route === 'reset') {
@@ -141,8 +193,8 @@ export default {
         return json({ claimed: true, day: d.day });
       });
       if (pathname === '/api/leaderboard') {
-        const { results } = await env.DB.prepare('SELECT username, best FROM users WHERE banned = 0 AND best > 0 ORDER BY best DESC LIMIT 10').all();
-        return json({ top: results });
+        const { results } = await env.DB.prepare('SELECT * FROM users WHERE best > 0 ORDER BY best DESC LIMIT 40').all();
+        return json({ top: results.filter(r => !activeBan(r)).slice(0, 10).map(r => ({ username: r.username, best: r.best })) });
       }
       return json({ error: 'Not found' }, 404);
     } catch (e) { return json({ error: 'Server error' }, 500); }
@@ -205,14 +257,15 @@ export class Yard {
     return p.perms.includes(need);
   }
   // messages from the main worker when the admin dashboard changes an account
-  async internal({ op, name }) {
+  kick(t, info) {
+    if (this.god === t.p.uid) this.endGod();
+    this.send(t.ws, { t: 'banned', ...info }); this.drop(t.p); this.players.delete(t.ws);
+    this.from(t.p, { t: 'leave', id: t.p.uid });
+    try { t.ws.close(4001, 'Banned'); } catch {}
+  }
+  async internal({ op, name, reason, until }) {
     const t = this.find(name);
-    if (t && op === 'kick') {
-      if (this.god === t.p.uid) this.endGod();
-      this.send(t.ws, { t: 'banned' }); this.drop(t.p); this.players.delete(t.ws);
-      this.from(t.p, { t: 'leave', id: t.p.uid });
-      try { t.ws.close(4001, 'Banned'); } catch {}
-    }
+    if (t && (op === 'kick' || op === 'delete')) this.kick(t, { deleted: op === 'delete', reason, until });
     if (t && op === 'reset') this.send(t.ws, { t: 'reset' });
     if (t && op === 'refresh') {
       const u = await this.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(t.p.uid).first();
@@ -284,18 +337,17 @@ export class Yard {
       return say(this.announcement ? 'Announcement posted' : 'Announcement cleared');
     }
     if (m.op === 'ban') {
-      const r = await DB.prepare("UPDATE users SET banned = 1 WHERE username_lower = ? AND role != 'admin'").bind(name).run();
-      if (target && target.p.role !== 'admin') {
-        if (this.god === target.p.uid) this.endGod();
-        this.send(target.ws, { t: 'banned' }); this.drop(target.p); this.players.delete(target.ws);
-        this.from(target.p, { t: 'leave', id: target.p.uid });
-        try { target.ws.close(4001, 'Banned'); } catch {}
-      }
-      return say(r.meta.changes ? `Banned ${m.name}` : `No player called ${m.name} (admins can't be banned)`);
+      const u = await DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(name).first();
+      if (!u || u.role === 'admin' || isAdminName(this.env, u.username)) return say(`No player called ${m.name} (admins can't be banned)`);
+      const mins = num(m.mins, 0, 527040), b = await setBan(this.env, u.id, true, m.reason, mins);
+      if (target) this.kick(target, b);
+      return say(`${mins ? `Timed out ${u.username} for ${timeLeft(mins * 60000)}` : `Banned ${u.username}`}${b.reason ? ` (${b.reason})` : ''}`);
     }
     if (m.op === 'unban') {
-      const r = await DB.prepare('UPDATE users SET banned = 0 WHERE username_lower = ?').bind(name).run();
-      return say(r.meta.changes ? `Unbanned ${m.name}` : `No player called ${m.name}`);
+      const u = await DB.prepare('SELECT id, username FROM users WHERE username_lower = ?').bind(name).first();
+      if (!u) return say(`No player called ${m.name}`);
+      await setBan(this.env, u.id, false);
+      return say(`Unbanned ${u.username}`);
     }
     if (m.op === 'reset') {
       if (m.name === '*') { await DB.prepare('UPDATE users SET best = 0').run(); this.all({ t: 'reset' }); return say('All scores reset'); }
