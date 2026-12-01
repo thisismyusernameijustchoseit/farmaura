@@ -21,10 +21,17 @@ async function userFromToken(env, token) {
   const [uid, exp, sig] = String(token || '').split('.');
   if (!sig || Number(exp) < Date.now() || !same(sig, await sign(env, `${uid}.${exp}`))) return null;
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(Number(uid)).first();
-  return u && !u.banned ? u : null;
+  return u && !u.banned && u.approved !== 0 ? u : null;
 }
 const bearer = req => (req.headers.get('authorization') || '').replace(/^Bearer /, '');
 const isAdminName = (env, name) => !!env.ADMIN_USERNAME && name.toLowerCase() === env.ADMIN_USERNAME.toLowerCase();
+// every admin power is its own permission; the owner (ADMIN_USERNAME) always has all of them
+const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'admins'];
+const permsOf = (env, u) => isAdminName(env, u.username) ? [...PERMS] : String(u.perms || '').split(',').filter(p => PERMS.includes(p));
+async function getSetting(env, key) {
+  try { const r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first(); return r ? r.value : null; } catch { return null; }
+}
+const setSetting = (env, key, value) => env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, value).run();
 function dailyInfo(u) {
   const claimed = u.daily_last === today();
   return { claimed, day: claimed ? u.daily_streak : (u.daily_last === today(1) ? u.daily_streak % 7 + 1 : 1) };
@@ -36,9 +43,13 @@ async function register(req, env) {
   if (password.length < 6 || password.length > 64) return json({ error: 'Password must be 6-64 characters' }, 400);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const role = isAdminName(env, username) ? 'admin' : 'player';
+  const needsApproval = role !== 'admin' && await getSetting(env, 'require_approval') === '1';
   try {
-    const r = await env.DB.prepare('INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(username, username.toLowerCase(), await hashPw(password, salt), salt, role, Date.now()).run();
+    const sql = needsApproval
+      ? 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at, approved) VALUES (?, ?, ?, ?, ?, ?, 0)'
+      : 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)';
+    const r = await env.DB.prepare(sql).bind(username, username.toLowerCase(), await hashPw(password, salt), salt, role, Date.now()).run();
+    if (needsApproval) return json({ pending: true, message: 'Account created! An admin needs to approve it before you can play.' });
     return json({ token: await makeToken(env, r.meta.last_row_id) });
   } catch { return json({ error: 'That username is taken' }, 409); }
 }
@@ -47,12 +58,69 @@ async function login(req, env) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
   if (!u || !same(u.pass_hash, await hashPw(String(password), u.salt))) return json({ error: 'Wrong username or password' }, 401);
   if (u.banned) return json({ error: 'This account has been banned' }, 403);
+  if (u.approved === 0) return json({ error: 'Your account is waiting for an admin to approve it' }, 403);
   if (isAdminName(env, u.username) && u.role !== 'admin') await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(u.id).run();
   return json({ token: await makeToken(env, u.id) });
 }
 async function withUser(req, env, fn) {
   const u = await userFromToken(env, bearer(req));
   return u ? fn(u) : json({ error: 'Please log in again' }, 401);
+}
+
+// admin dashboard (admin.html) API
+async function adminApi(req, env, u, route) {
+  const mine = permsOf(env, u), owner = isAdminName(env, u.username);
+  if (!mine.length) return json({ error: 'This account isn\'t an admin' }, 403);
+  const can = p => mine.includes(p);
+  const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  const name = String(body.username || '').toLowerCase();
+  // tell the live yard so online players feel the change straight away
+  const yard = op => env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op, name }) }).catch(() => {});
+  if (route === 'overview') {
+    const { results } = await env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 1000').all();
+    return json({
+      me: { name: u.username, owner, perms: mine }, perms: PERMS,
+      requireApproval: await getSetting(env, 'require_approval') === '1',
+      users: results.map(r => ({ username: r.username, owner: isAdminName(env, r.username), perms: permsOf(env, r), banned: !!r.banned, pending: r.approved === 0, best: r.best, created: r.created_at })),
+    });
+  }
+  if (route === 'settings') {
+    if (!can('approve')) return json({ error: 'You need the "Approve sign-ups" permission' }, 403);
+    await setSetting(env, 'require_approval', body.requireApproval ? '1' : '0');
+    return json({ ok: true });
+  }
+  const t = name && await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(name).first();
+  if (!t) return json({ error: 'No account with that username' }, 404);
+  const tOwner = isAdminName(env, t.username), tAdmin = permsOf(env, t).length > 0;
+  if (route === 'approve') {
+    if (!can('approve')) return json({ error: 'You need the "Approve sign-ups" permission' }, 403);
+    if (body.approve) await env.DB.prepare('UPDATE users SET approved = 1 WHERE id = ?').bind(t.id).run();
+    else await env.DB.prepare('DELETE FROM users WHERE id = ? AND approved = 0').bind(t.id).run();
+    return json({ ok: true });
+  }
+  if (route === 'perms') {
+    if (!can('admins')) return json({ error: 'You need the "Manage admins" permission' }, 403);
+    if (tOwner) return json({ error: 'The owner\'s permissions can\'t be changed' }, 400);
+    const want = [...new Set(Array.isArray(body.perms) ? body.perms : [])].filter(p => PERMS.includes(p));
+    if (!owner && want.some(p => !mine.includes(p))) return json({ error: 'You can only hand out permissions you have yourself' }, 403);
+    await env.DB.prepare('UPDATE users SET role = ?, perms = ? WHERE id = ?').bind(want.length ? 'admin' : 'player', want.join(','), t.id).run();
+    await yard('refresh');
+    return json({ ok: true });
+  }
+  if (route === 'ban') {
+    if (!can('ban')) return json({ error: 'You need the "Ban players" permission' }, 403);
+    if (tOwner || (tAdmin && !owner)) return json({ error: 'Only the owner can ban an admin' }, 403);
+    await env.DB.prepare('UPDATE users SET banned = ? WHERE id = ?').bind(body.banned ? 1 : 0, t.id).run();
+    if (body.banned) await yard('kick');
+    return json({ ok: true });
+  }
+  if (route === 'reset') {
+    if (!can('reset')) return json({ error: 'You need the "Reset scores" permission' }, 403);
+    await env.DB.prepare('UPDATE users SET best = 0 WHERE id = ?').bind(t.id).run();
+    await yard('reset');
+    return json({ ok: true });
+  }
+  return json({ error: 'Not found' }, 404);
 }
 
 export default {
@@ -63,7 +131,8 @@ export default {
       if (pathname === '/ws') return env.YARD.get(env.YARD.idFromName('main')).fetch(req);
       if (pathname === '/api/register' && req.method === 'POST') return await register(req, env);
       if (pathname === '/api/login' && req.method === 'POST') return await login(req, env);
-      if (pathname === '/api/me') return await withUser(req, env, u => json({ name: u.username, role: u.role, best: u.best, daily: dailyInfo(u) }));
+      if (pathname === '/api/me') return await withUser(req, env, u => json({ name: u.username, role: permsOf(env, u).length ? 'admin' : 'player', perms: permsOf(env, u), best: u.best, daily: dailyInfo(u) }));
+      if (pathname.startsWith('/api/admin/')) return await withUser(req, env, u => adminApi(req, env, u, pathname.slice(11)));
       // scores are saved through the live yard connection, which checks the recess timer
       if (pathname === '/api/daily' && req.method === 'POST') return await withUser(req, env, async u => {
         const d = dailyInfo(u);
@@ -106,6 +175,7 @@ export class Yard {
   }
 
   async fetch(req) {
+    if (new URL(req.url).pathname === '/internal') return this.internal(await req.json().catch(() => ({})));
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
     const u = await userFromToken(this.env, new URL(req.url).searchParams.get('token'));
     if (!u) return new Response('Unauthorized', { status: 401 });
@@ -113,10 +183,11 @@ export class Yard {
     if (old) { this.drop(old.p); this.players.delete(old.ws); try { old.ws.close(4000, 'Logged in elsewhere'); } catch {} this.from(old.p, { t: 'leave', id: u.id }); }
     const [client, ws] = Object.values(new WebSocketPair());
     ws.accept();
-    const p = { uid: u.id, name: u.username, role: u.role, x: 0, y: 0, z: 8, ry: Math.PI, aura: 0, lvl: 1, anim: 0, ghost: false };
+    const perms = permsOf(this.env, u);
+    const p = { uid: u.id, name: u.username, role: perms.length ? 'admin' : 'player', perms, x: 0, y: 0, z: 8, ry: Math.PI, aura: 0, lvl: 1, anim: 0, ghost: false };
     const others = [...this.players.values()].filter(q => !q.ghost || p.role === 'admin').map(q => this.pub(q));
     this.players.set(ws, p);
-    this.send(ws, { t: 'welcome', id: p.uid, role: p.role, players: others, scales: this.scales, announcement: this.announcement, god: this.godInfo() });
+    this.send(ws, { t: 'welcome', id: p.uid, role: p.role, perms: p.perms, players: others, scales: this.scales, announcement: this.announcement, god: this.godInfo() });
     this.from(p, { t: 'join', p: this.pub(p) }, ws);
     ws.addEventListener('message', e => this.onMessage(ws, e.data).catch(() => {}));
     const bye = () => { if (this.players.get(ws) !== p) return; if (this.god === p.uid) this.endGod(); this.drop(p); this.players.delete(ws); this.from(p, { t: 'leave', id: p.uid }); };
@@ -125,6 +196,34 @@ export class Yard {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  // which permission each in-game admin action needs; a god gets powers + grabbing for free
+  allowed(p, op) {
+    const need = { announce: 'announce', ban: 'ban', unban: 'ban', reset: 'reset', give: 'give', scale: 'scale', pickup: 'pickup', drop: 'pickup',
+      fx: 'powers', zap: 'powers', god: 'god', ungod: 'god', ghost: 'ghost' }[op];
+    if (!need) return false;
+    if (this.god === p.uid && ['fx', 'zap', 'pickup', 'drop'].includes(op)) return true;
+    return p.perms.includes(need);
+  }
+  // messages from the main worker when the admin dashboard changes an account
+  async internal({ op, name }) {
+    const t = this.find(name);
+    if (t && op === 'kick') {
+      if (this.god === t.p.uid) this.endGod();
+      this.send(t.ws, { t: 'banned' }); this.drop(t.p); this.players.delete(t.ws);
+      this.from(t.p, { t: 'leave', id: t.p.uid });
+      try { t.ws.close(4001, 'Banned'); } catch {}
+    }
+    if (t && op === 'reset') this.send(t.ws, { t: 'reset' });
+    if (t && op === 'refresh') {
+      const u = await this.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(t.p.uid).first();
+      if (u) {
+        t.p.perms = permsOf(this.env, u); t.p.role = t.p.perms.length ? 'admin' : 'player';
+        if (!t.p.perms.includes('ghost') && t.p.ghost) { t.p.ghost = false; this.from(t.p, { t: 'join', p: this.pub(t.p) }, t.ws); }
+        this.send(t.ws, { t: 'role', role: t.p.role, perms: t.p.perms });
+      }
+    }
+    return new Response('ok');
+  }
   // let go of whoever is being carried, if this player is involved
   drop(p) {
     if (!this.carry || (this.carry.by !== p.uid && this.carry.target !== p.uid)) return;
@@ -140,7 +239,7 @@ export class Yard {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'pos') {
       if (this.carry && this.carry.target === p.uid) return;
-      const free = p.role === 'admin' || this.god === p.uid;
+      const free = p.perms.includes('powers') || this.god === p.uid;
       Object.assign(p, { x: num(m.x, -50, 50), y: free ? num(m.y, 0, 30) : 0, z: num(m.z, -50, 50), ry: num(m.ry, -10, 10), anim: m.anim ? 1 : 0 });
       const la = free && Array.isArray(m.la) ? [num(m.la[0], -4, 4), num(m.la[1], -7, 7)] : undefined;
       this.relay(ws, p, m, { t: 'pos', id: p.uid, x: p.x, y: p.y, z: p.z, ry: p.ry, anim: p.anim, la });
@@ -171,7 +270,7 @@ export class Yard {
       const best = Math.max(u ? u.best : 0, aura);
       await this.env.DB.prepare('UPDATE users SET best = ? WHERE id = ?').bind(best, p.uid).run();
       this.send(ws, { t: 'scoreOk', best });
-    } else if (m.t === 'admin' && (p.role === 'admin' || (this.god === p.uid && ['fx', 'zap', 'pickup', 'drop'].includes(m.op)))) {
+    } else if (m.t === 'admin' && this.allowed(p, m.op)) {
       await this.admin(ws, p, m);
     }
   }
