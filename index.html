@@ -125,18 +125,21 @@
 
 <div id="admin" class="card">
   <div class="ah">ADMIN <button id="aClose">×</button></div>
-  <div class="asec"><b>Announcement</b><input id="aText" maxlength="200" placeholder="message for everyone" style="width:100%"><button data-a="announce">Post</button><button data-a="clear">Clear</button></div>
-  <div class="asec"><b>Abilities</b><button data-a="laser" id="bLaser">👁 Laser eyes (L)</button><button data-a="fly" id="bFly">🕊 Levitate (V)</button>
+  <div class="asec" data-perm="announce"><b>Announcement</b><input id="aText" maxlength="200" placeholder="message for everyone" style="width:100%"><button data-a="announce">Post</button><button data-a="clear">Clear</button></div>
+  <div class="asec" data-perm="powers"><b>Abilities</b><button data-a="laser" id="bLaser">👁 Laser eyes (L)</button><button data-a="fly" id="bFly">🕊 Levitate (V)</button>
     <div class="dim">Hold Shift and move the mouse to aim. Lasers knock back anyone they hit, players and NPCs.</div></div>
-  <div class="asec"><b>God mode</b><div class="dim">Makes the person picked in "Who" below a giant with laser eyes, flying and grab powers. Everyone's screen flashes red until you end it.</div>
+  <div class="asec" data-perm="god"><b>God mode</b><div class="dim">Makes the person picked in "Who" below a giant with laser eyes, flying and grab powers. Everyone's screen flashes red until you end it.</div>
     <button data-a="god">⚡ Make them a god</button><button data-a="ungod">End god mode</button></div>
-  <div class="asec"><b>Size</b>Who <select id="aTarget"></select><br>
-    W <input id="aW" type="range" min="0.2" max="4" step="0.1" value="1"> H <input id="aH" type="range" min="0.2" max="4" step="0.1" value="1"> <span id="aWH">1 × 1</span><br>
-    <button data-a="scale">Apply</button><button data-a="scaleReset">Reset everyone to normal</button></div>
-  <div class="asec"><b>Gift amount</b>aura <input id="aAura" type="number" value="100"> looks XP <input id="aLooks" type="number" value="0"><br><button data-a="giveAll">Give everyone</button></div>
-  <div class="asec"><b>Players online</b><div id="aList"></div><div class="dim">Tip: press G next to someone to pick them up or drop them.</div></div>
-  <div class="asec"><b>By username (works offline too)</b><input id="aName" placeholder="username"><br><button data-a="ban">Ban</button><button data-a="unban">Unban</button><button data-a="reset">Reset score</button><button data-a="give">Gift</button></div>
-  <div class="asec"><button data-a="resetAll">Reset ALL scores</button> <label><input type="checkbox" id="aGhost"> Ghost mode (invisible)</label></div>
+  <div class="asec" data-perm="scale god"><b>Size</b>Who <select id="aTarget"></select><br>
+    <span data-perm="scale">W <input id="aW" type="range" min="0.2" max="4" step="0.1" value="1"> H <input id="aH" type="range" min="0.2" max="4" step="0.1" value="1"> <span id="aWH">1 × 1</span><br>
+    <button data-a="scale">Apply</button><button data-a="scaleReset">Reset everyone to normal</button></span></div>
+  <div class="asec" data-perm="give"><b>Gift amount</b>aura <input id="aAura" type="number" value="100"> looks XP <input id="aLooks" type="number" value="0"><br><button data-a="giveAll">Give everyone</button></div>
+  <div class="asec" data-perm="ban"><b>Ban or time out</b>Reason <input id="aReason" maxlength="200" placeholder="optional, they'll see it" style="width:100%"><br>
+    Length <select id="aBanFor"><option value="0">Permanent ban</option><option value="5">Timeout: 5 min</option><option value="15">Timeout: 15 min</option><option value="60">Timeout: 1 hour</option><option value="1440">Timeout: 1 day</option><option value="10080">Timeout: 1 week</option></select>
+    <div class="dim">The Ban / Timeout buttons below use this reason and length. Timeouts lift themselves.</div></div>
+  <div class="asec"><b>Players online</b><div id="aList"></div><div class="dim" data-perm="pickup">Tip: press G next to someone to pick them up or drop them.</div></div>
+  <div class="asec" data-perm="ban reset give"><b>By username (works offline too)</b><input id="aName" placeholder="username"><br><button data-a="ban" data-perm="ban" class="banBtn">Ban</button><button data-a="unban" data-perm="ban">Unban</button><button data-a="reset" data-perm="reset">Reset score</button><button data-a="give" data-perm="give">Gift</button></div>
+  <div class="asec" data-perm="reset ghost"><button data-a="resetAll" data-perm="reset">Reset ALL scores</button> <label data-perm="ghost"><input type="checkbox" id="aGhost"> Ghost mode (invisible)</label></div>
   <div id="aLog"></div>
 </div>
 
@@ -182,7 +185,7 @@
   </div>
 </div>
 
-<a id="bug" href="mailto:jinnosukenakabo@nanjing-school.com?subject=Aura%20Farm%20bug%20report&body=What%20happened%3A%0A%0AWhat%20I%20expected%3A%0A%0ABrowser%2Fdevice%3A%0A">🐞 Report a bug</a>
+<a id="bug" href="mailto:iamtheceoofapple@icloud.com?subject=Aura%20Farm%20bug%20report&body=What%20happened%3A%0A%0AWhat%20I%20expected%3A%0A%0ABrowser%2Fdevice%3A%0A">🐞 Report a bug</a>
 
 <script type="module">
 let THREE;
@@ -655,7 +658,7 @@ addEventListener('keydown', e => {
   if (k === 'e') interact();
   if (k === 'f') toggleLean();
   if (k === '`' && NET.role === 'admin') { const a = $('admin'); a.style.display = a.style.display === 'block' ? 'none' : 'block'; refreshAdmin(); }
-  if (k === 'g' && canPower()) adminGrab();
+  if (k === 'g' && (has('pickup') || NET.isGod)) adminGrab();
   if (k === 'l' && canPower()) setFx('laser');
   if (k === 'v' && canPower()) setFx('fly');
   if (S.dialog && !S.answered && '1234'.includes(k)) choose(S.opts[+k - 1]);
@@ -1053,7 +1056,8 @@ function connectWS() {
 }
 function onNet(m) {
   if (m.t === 'welcome') {
-    NET.id = m.id; NET.role = m.role; NET.scales = m.scales || {};    m.players.forEach(addRemote); applyScales(); announce(m.announcement); setGod(m.god);
+    NET.id = m.id; NET.role = m.role; NET.perms = m.perms || (m.role === 'admin' ? ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost'] : []); NET.scales = m.scales || {};
+    applyPermsUI();    m.players.forEach(addRemote); applyScales(); announce(m.announcement); setGod(m.god);
     if (NET.role === 'admin') {
       flash('ADMIN · PRESS ` FOR THE PANEL'); refreshAdmin();
       if (NET.fx.laser || NET.fx.fly) send({ t: 'admin', op: 'fx', ...NET.fx });
@@ -1075,9 +1079,19 @@ function onNet(m) {
   if (m.t === 'banned') {
     NET.banned = true; NET.online = false; localStorage.removeItem('auraToken');
     S.running = false; ['start', 'end'].forEach(id => $(id).style.display = 'none');
-    $('login').style.display = 'flex'; $('loginErr').textContent = 'This account has been banned from the yard.';
+    const why = m.reason ? ` Reason: ${m.reason}` : '';
+    const mins = m.until ? Math.max(1, Math.ceil((m.until - Date.now() - (NET.offset || 0)) / 60000)) : 0;
+    $('login').style.display = 'flex';
+    $('loginErr').textContent = m.deleted ? 'This account was deleted by an admin.'
+      : mins ? `You've been timed out for ${mins < 60 ? mins + ' min' : mins < 2880 ? Math.round(mins / 60) + ' h' : Math.round(mins / 1440) + ' days'}.${why}`
+      : `This account has been banned from the yard.${why}`;
   }
   if (m.t === 'adminMsg') $('aLog').textContent = m.text;
+  if (m.t === 'role') {
+    const was = NET.role; NET.role = m.role; NET.perms = m.perms || []; applyPermsUI();
+    if (!has('powers') && !NET.isGod && (NET.fx.laser || NET.fx.fly)) { NET.fx = { laser: false, fly: false }; applyFx(player, NET.fx); send({ t: 'admin', op: 'fx', ...NET.fx }); }
+    flash(m.role === 'admin' ? (was === 'admin' ? 'YOUR ADMIN PERMISSIONS CHANGED' : 'YOU\'RE NOW AN ADMIN · PRESS `') : 'ADMIN ACCESS REMOVED');
+  }
   if (m.t === 'fx') {
     if (m.id === NET.id) { NET.fx = { laser: !!m.laser, fly: !!m.fly }; applyFx(player, NET.fx); refreshAdmin(); }
     else { const r = NET.remotes.get(m.id); if (r) applyFx(r, m); }
@@ -1102,10 +1116,12 @@ function refreshAdmin() {
   $('aTarget').value = [me, ...names].includes(sel) ? sel : '*';
   $('bLaser').style.background = NET.fx.laser ? 'var(--hot)' : '';
   $('bFly').style.background = NET.fx.fly ? 'var(--sky)' : '';
+  const banWord = +$('aBanFor').value ? 'Timeout' : 'Ban';
+  document.querySelectorAll('#admin .banBtn').forEach(b => b.textContent = banWord);
+  const btn = (perm, a, n, txt) => has(perm) ? `<button data-a="${a}" data-n="${esc(n)}">${txt}</button>` : '';
   $('aList').innerHTML = names.length ? names.map(n => `<div class="arow"><span>${esc(n)}</span>
-    <button data-a="${NET.carrying === n ? 'drop' : 'pickup'}" data-n="${esc(n)}">${NET.carrying === n ? 'Drop' : 'Pick up'}</button>
-    <button data-a="give" data-n="${esc(n)}">Gift</button><button data-a="reset" data-n="${esc(n)}">Reset</button>
-    <button data-a="ban" data-n="${esc(n)}">Ban</button></div>`).join('') : '<div class="dim">Nobody else is online right now.</div>';
+    ${btn('pickup', NET.carrying === n ? 'drop' : 'pickup', n, NET.carrying === n ? 'Drop' : 'Pick up')}
+    ${btn('give', 'give', n, 'Gift')}${btn('reset', 'reset', n, 'Reset')}${btn('ban', 'ban', n, banWord)}</div>`).join('') : '<div class="dim">Nobody else is online right now.</div>';
 }
 function setGod(g) {
   const was = NET.isGod; NET.god = g || null; NET.isGod = !!g && g.id === NET.id;
@@ -1113,9 +1129,16 @@ function setGod(g) {
   $('godTag').style.display = g ? 'block' : 'none';
   if (g) $('godTag').textContent = NET.isGod ? '⚡ YOU ARE A GOD · L lasers · Shift + mouse to aim · V fly · G grab' : `⚠ GOD MODE · ${g.name} can do anything`;
   if (NET.isGod && !was) flash('⚡ YOU HAVE BEEN MADE A GOD');
-  if (was && !NET.isGod && NET.role !== 'admin') { NET.fx = { laser: false, fly: false }; applyFx(player, NET.fx); NET.carrying = null; }
+  if (was && !NET.isGod && !has('powers')) { NET.fx = { laser: false, fly: false }; applyFx(player, NET.fx); NET.carrying = null; }
 }
-const canPower = () => NET.role === 'admin' || NET.isGod;
+const has = perm => (NET.perms || []).includes(perm);
+const canPower = () => has('powers') || NET.isGod;
+// show only the admin tools this account has permission for (the server checks again anyway)
+function applyPermsUI() {
+  document.querySelectorAll('#admin [data-perm]').forEach(el => { el.style.display = el.dataset.perm.split(' ').some(has) ? '' : 'none'; });
+  if (NET.role !== 'admin') $('admin').style.display = 'none';
+  refreshAdmin();
+}
 function setFx(k) {
   NET.fx[k] = !NET.fx[k]; applyFx(player, NET.fx);
   send({ t: 'admin', op: 'fx', ...NET.fx });
@@ -1149,7 +1172,10 @@ $('admin').addEventListener('click', e => {
   if (a === 'drop') { adm('drop'); NET.carrying = null; }
   if (a === 'reset' && n && confirm(`Reset ${n}'s score?`)) adm('reset', { name: n });
   if (a === 'resetAll' && confirm('Reset EVERY player\'s score?')) adm('reset', { name: '*' });
-  if (a === 'ban' && n && confirm(`Ban ${n}?`)) adm('ban', { name: n });
+  if (a === 'ban' && n) {
+    const mins = +$('aBanFor').value, reason = $('aReason').value.trim(), len = $('aBanFor').selectedOptions[0].textContent.replace('Timeout: ', '');
+    if (confirm(`${mins ? `Time out ${n} for ${len}` : `Permanently ban ${n}`}${reason ? `\nReason: ${reason}` : ''}?`)) adm('ban', { name: n, reason, mins });
+  }
   if (a === 'unban' && n) adm('unban', { name: n });
   if (a === 'laser' || a === 'fly') setFx(a);
   if (a === 'god') { const t = $('aTarget').value; if (t === '*') $('aLog').textContent = 'Pick one person in "Who" first.'; else adm('god', { name: t }); }
@@ -1157,6 +1183,7 @@ $('admin').addEventListener('click', e => {
   refreshAdmin();
 });
 $('aClose').onclick = () => $('admin').style.display = 'none';
+$('aBanFor').onchange = refreshAdmin;
 $('aGhost').onchange = e => send({ t: 'admin', op: 'ghost', on: e.target.checked });
 const showWH = () => $('aWH').textContent = `${$('aW').value} × ${$('aH').value}`;
 $('aW').oninput = showWH; $('aH').oninput = showWH;
@@ -1172,7 +1199,7 @@ function renderBoard(top, note) {
 // login
 async function afterLogin() {
   NET.acct = await api('/api/me');
-  NET.role = NET.acct.role; NET.online = true; S.best = NET.acct.best;
+  NET.role = NET.acct.role; NET.perms = NET.acct.perms || []; NET.online = true; S.best = NET.acct.best;
   connectWS();
   $('whoami').innerHTML = `Logged in as <b>${esc(NET.acct.name)}</b> · <a href="#" id="logout">log out</a>`;
   $('logout').onclick = e => { e.preventDefault(); localStorage.removeItem('auraToken'); location.reload(); };
@@ -1180,9 +1207,10 @@ async function afterLogin() {
   renderDaily();
 }
 async function doAuth(kind) {
-  $('loginErr').textContent = '';
+  $('loginErr').textContent = ''; $('loginErr').style.color = '';
   try {
     const j = await api('/api/' + kind, { username: $('lu').value.trim(), password: $('lp').value });
+    if (j.pending) { $('loginErr').style.color = '#1f8a5a'; $('loginErr').textContent = j.message; return; }
     NET.token = j.token; localStorage.setItem('auraToken', j.token);
     await afterLogin();
   } catch (e) { $('loginErr').textContent = e.message; }
