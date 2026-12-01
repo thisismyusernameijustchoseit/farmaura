@@ -80,6 +80,9 @@
   .pgrid label.locked{opacity:.4;cursor:not-allowed}
   .pgrid input{margin-top:3px;accent-color:var(--hot);width:16px;height:16px;flex:none}
   .pgrid small{display:block;font-size:11px;opacity:.65}
+  .banbox{margin-top:10px;padding:12px;border:2px solid var(--ink);border-radius:12px;background:#fff0f3;display:grid;gap:8px}
+  .banbox select{font-family:var(--hand);font-size:15px;padding:7px 10px;border:2px solid var(--ink);border-radius:10px;background:#fff}
+  .banwhy{color:var(--hot);opacity:1}
 
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);padding:10px 18px;background:var(--ink);color:var(--paper);border-radius:12px;font-size:15px;transition:transform .25s;z-index:10;max-width:90vw}
   #toast.show{transform:translateX(-50%) translateY(0)}
@@ -159,11 +162,17 @@ const PERM_INFO = {
   god: ['⚡ God mode', 'Turn someone into a god'],
   ghost: ['👻 Ghost mode', 'Turn invisible to normal players'],
   approve: ['✅ Approve sign-ups', 'Approve new accounts and flip the approval switch'],
+  delete: ['🗑 Delete accounts', 'Permanently remove accounts'],
   admins: ['🛡 Manage admins', 'Use this dashboard to change other admins\' permissions'],
 };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let token = localStorage.getItem('auraHQToken'), data = null, filter = 'all', openPerms = null;
+let token = localStorage.getItem('auraHQToken'), data = null, filter = 'all', openPerms = null, openBan = null;
+const LENGTHS = [[0, 'Permanent ban'], [5, 'Timeout: 5 minutes'], [15, 'Timeout: 15 minutes'], [60, 'Timeout: 1 hour'], [1440, 'Timeout: 1 day'], [10080, 'Timeout: 1 week'], [43200, 'Timeout: 30 days']];
+function timeLeft(until) {
+  const m = Math.max(1, Math.ceil((until - Date.now()) / 60000));
+  return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;
+}
 
 async function api(path, body) {
   const r = await fetch(SERVER + path, {
@@ -235,17 +244,24 @@ function render() {
 function acctRow(u) {
   const me = data.me, self = u.username.toLowerCase() === me.name.toLowerCase();
   const tags = (u.owner ? '<span class="tag owner">Owner</span>' : u.perms.length ? `<span class="tag admin">Admin · ${u.perms.length}</span>` : '')
-    + (u.banned ? '<span class="tag banned">Banned</span>' : '') + (u.pending ? '<span class="tag pending">Pending</span>' : '');
+    + (u.banned ? `<span class="tag banned">${u.banUntil ? `Timed out · ${timeLeft(u.banUntil)} left` : 'Banned'}</span>` : '') + (u.pending ? '<span class="tag pending">Pending</span>' : '');
   const joined = u.created ? new Date(u.created).toLocaleDateString() : '';
   const banLocked = u.owner || (u.perms.length && !me.owner) || self;
   const n = esc(u.username);
   let html = `<div class="acct"><div class="row">
-    <div class="name">${n}${tags}<span class="meta">Best ${u.best || 0} aura · joined ${joined}</span></div>
+    <div class="name">${n}${tags}<span class="meta">Best ${u.best || 0} aura · joined ${joined}</span>${u.banned && u.banReason ? `<span class="meta banwhy">Reason: ${esc(u.banReason)}</span>` : ''}</div>
     <div class="acts">
       ${can('admins') && !u.owner && !self ? `<button data-act="perms" data-u="${n}">${openPerms === u.username ? 'Close' : '🛡 Permissions'}</button>` : ''}
-      ${can('ban') && !banLocked ? `<button class="danger" data-act="${u.banned ? 'unban' : 'ban'}" data-u="${n}">${u.banned ? 'Unban' : 'Ban'}</button>` : ''}
+      ${can('ban') && !banLocked ? `<button class="danger" data-act="${u.banned ? 'unban' : 'ban'}" data-u="${n}">${u.banned ? 'Unban' : openBan === u.username ? 'Close' : '🔨 Ban / Timeout'}</button>` : ''}
       ${can('reset') ? `<button data-act="reset" data-u="${n}">Reset score</button>` : ''}
+      ${can('delete') && !banLocked ? `<button class="danger" data-act="delete" data-u="${n}">🗑 Delete</button>` : ''}
     </div></div>`;
+  if (openBan === u.username && !u.banned) {
+    html += `<div class="banbox">
+      <input type="text" class="banReason" maxlength="200" placeholder="Reason (optional, they'll see it when they try to log in)">
+      <select class="banLen">${LENGTHS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+      <div class="acts"><button class="danger" data-act="doBan" data-u="${n}">Confirm</button><button data-act="ban" data-u="${n}">Cancel</button></div></div>`;
+  }
   if (openPerms === u.username) {
     html += `<div class="perms"><div class="pgrid">${data.perms.map(p => {
       const locked = !me.owner && !me.perms.includes(p), [title, desc] = PERM_INFO[p] || [p, ''];
@@ -274,9 +290,19 @@ document.addEventListener('click', e => {
   const box = () => b.closest('.acct').querySelectorAll('.perms input[data-perm]');
   if (a === 'approve') act('approve', { username, approve: true }, `${username} can play now`);
   if (a === 'reject' && confirm(`Reject and delete ${username}'s account?`)) act('approve', { username, approve: false }, `${username} was rejected`);
-  if (a === 'ban' && confirm(`Ban ${username}?`)) act('ban', { username, banned: true }, `${username} is banned`);
+  if (a === 'ban') { openBan = openBan === username ? null : username; render(); }
+  if (a === 'doBan') {
+    const acct = b.closest('.acct'), reason = acct.querySelector('.banReason').value.trim(), mins = +acct.querySelector('.banLen').value;
+    openBan = null;
+    act('ban', { username, banned: true, reason, mins }, mins ? `${username} is timed out` : `${username} is banned`);
+  }
   if (a === 'unban') act('ban', { username, banned: false }, `${username} is unbanned`);
   if (a === 'reset' && confirm(`Reset ${username}'s best score to 0?`)) act('reset', { username }, `${username}'s score was reset`);
+  if (a === 'delete') {
+    const typed = prompt(`This permanently deletes ${username}'s account, score and streak. It can't be undone.\n\nType ${username} to confirm:`);
+    if (typed !== null && typed.trim().toLowerCase() === username.toLowerCase()) { if (openPerms === username) openPerms = null; act('delete', { username }, `${username}'s account was deleted`); }
+    else if (typed !== null) toast('Name didn\'t match, nothing was deleted', true);
+  }
   if (a === 'perms') { openPerms = openPerms === username ? null : username; render(); }
   if (a === 'allPerms') box().forEach(i => { if (!i.disabled) i.checked = true; });
   if (a === 'savePerms') {
