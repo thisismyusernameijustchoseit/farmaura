@@ -199,7 +199,7 @@ const $ = id => document.getElementById(id);
 const SERVER_URL = 'https://farmaura.managebac.workers.dev';
 const SERVER = (window.__auraServer || SERVER_URL).trim().replace(/\/$/, '');
 const NET = { token: localStorage.getItem('auraToken'), ws: null, id: null, role: 'player', online: false, acct: null,
-  remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, sendT: 0, statT: 0, rtcT: 0, lastStats: '',
+  remotes: new Map(), scales: {}, carried: false, carrying: null, gifts: [], banned: false, fails: 0, sendT: 0, statT: 0, rtcT: 0, lastStats: '',
   fx: { laser: false, fly: false }, god: null, isGod: false, offset: 0 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -244,13 +244,18 @@ function textTexture(text, { w = 512, h = 128, bg = '#fff4d6', fg = '#1d1a2f', f
   c.width = w; c.height = h;
   const g = c.getContext('2d');
   if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
-  g.font = font; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
   // shrink the font until every line fits, so long usernames never get cut off
   const lines = String(text).split('\n'), lh = h / lines.length;
   let size = parseInt(font.match(/(\d+)px/)[1], 10);
   const widest = () => Math.max(...lines.map(l => g.measureText(l).width));
   while (size > 12 && (widest() > w - 24 || size > lh * 0.8)) { size -= 2; g.font = font.replace(/\d+px/, size + 'px'); }
-  lines.forEach((l, i) => g.fillText(l, w / 2, lh * i + lh / 2 + 4));
+  // fg can be one colour or one per line; non-ink lines get a dark outline so they stay readable
+  lines.forEach((l, i) => {
+    const col = Array.isArray(fg) ? fg[i] || fg[0] : fg, y = lh * i + lh / 2 + 4;
+    if (Array.isArray(fg) && col !== '#1d1a2f') { g.lineWidth = 8; g.strokeStyle = '#1d1a2f'; g.lineJoin = 'round'; g.strokeText(l, w / 2, y); }
+    g.fillStyle = col; g.fillText(l, w / 2, y);
+  });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -452,7 +457,7 @@ const DOORS = [
 ];
 const ZONES = {
   classroom: [IX - 34, IX - 3, -20.5, -7.5], cafeteria: [IX + 3, IX + 34, -20.5, -7.5],
-  hallway: [IX - 34, IX + 34, -4, 8], front: [IX - 28, IX - 8, -20.5, -18.5],
+  hallway: [IX - 34, IX + 34, -4, 8], halls: [IX - 34, IX + 34, -4, 21], front: [IX - 28, IX - 8, -20.5, -18.5],
 };
 
 // clouds
@@ -578,6 +583,27 @@ const npcs = ROSTER.map(([name, type, shirt, pants, skin, hair, long]) => {
   p.g.position.copy(randomSpot());
   return p;
 });
+// hall monitors: nerds with a sash who patrol the halls during class
+const MONITOR_R = 6.5;
+const monitors = [['Gary', 0xf7e463, 0x555577, 0xf1c27d, 0x6b4226], ['Wen', 0x9fd8ff, 0x3a3a3a, 0xe0ac69, 0x111111]].map(([name, shirt, pants, skin, hair]) => {
+  const p = makePerson({ shirt, pants, skin, hair });
+  const sash = box(1.05, 0.2, 0.6, 0xff7a1a, 0, 1.5, 0, p.g); sash.rotation.z = 0.7;
+  p.g.add(label(`${name} · 🚨 Hall Monitor`, '#ff7a1a'));
+  // the circle they can see you in (only shown during class)
+  p.zoneRing = new THREE.Mesh(new THREE.CircleGeometry(MONITOR_R, 40), new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0.18, depthWrite: false }));
+  p.zoneRing.rotation.x = -Math.PI / 2; p.zoneRing.visible = false; scene.add(p.zoneRing);
+  Object.assign(p, { name, type: 'nerd', monitor: true, zone: 'yard', seat: null, target: randomSpot(), wait: Math.random() * 3, lastTalk: -999 });
+  p.g.position.copy(randomSpot());
+  npcs.push(p);
+  return p;
+});
+// which room someone is in, so monitors can't see through walls
+function roomOf(p) {
+  if (!isInside(p.x)) return 'yard';
+  if (p.z < -6) return p.x < IX ? 'classroom' : 'cafeteria';
+  if (p.x < IX - 20 && p.z > 10) return 'bathroom';
+  return 'hall';
+}
 
 const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0 });
 const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.08, 8, 40), ringMat);
@@ -621,14 +647,15 @@ function enterPeriod(i) {
   S.period = i; const P = PERIODS[i];
   [...DESKS, ...TABLES.flatMap(t => t.seats)].forEach(s => s.who = null);
   teleport(P.spawn[0], P.spawn[1], P.ry, P.yaw);
-  const kids = npcs.filter(n => n.type !== 'teacher'), [hargrove, okafor] = npcs.filter(n => n.type === 'teacher');
+  const kids = npcs.filter(n => n.type !== 'teacher' && !n.monitor), [hargrove, okafor] = npcs.filter(n => n.type === 'teacher');
+  monitors.forEach(m => { m.zone = P.id === 'class' ? 'halls' : P.id === 'recess' ? 'yard' : 'cafeteria'; m.zoneRing.visible = P.id === 'class'; });
   npcs.forEach(n => { n.seat = null; n.g.position.y = 0; });
   if (P.id === 'class') {
     const free = [...DESKS].sort(() => Math.random() - 0.5);
     kids.forEach(n => { n.zone = 'classroom'; seatNpc(n, free.pop()); });
     okafor.zone = 'front'; hargrove.zone = 'hallway';
   } else if (P.id === 'recess') {
-    npcs.forEach(n => n.zone = 'yard');
+    kids.forEach(n => n.zone = 'yard'); hargrove.zone = okafor.zone = 'yard';
   } else {
     const popSeats = TABLES.find(t => t.popular).seats.slice(), other = TABLES.filter(t => !t.popular).flatMap(t => t.seats).sort(() => Math.random() - 0.5);
     kids.forEach((n, k) => {
@@ -650,6 +677,7 @@ function reset() {
   shadesPick.position.set(-18, 1.35, -16); shadesPick.visible = true;
   npcs.forEach(n => { n.lastTalk = -999; seatNpc(n, null); n.zone = 'yard'; n.g.position.copy(randomSpot()); });
   allSeats().forEach(s => s.who = null);
+  monitors.forEach(m => m.zoneRing.visible = false);
   applyLooks();
   updateHud();
 }
@@ -718,6 +746,7 @@ function updateHud() {
   $('sched').textContent = `${nextP ? `Next: ${nextP.name}` : 'Last period'} · day ends in ${fmt(S.time)}`;
   if (i > S.lastRank) flash(`RANK UP: ${r[1].toUpperCase()}`);
   S.lastRank = i;
+  setMyLabel();
 }
 let flashT;
 function flash(txt) { const f = $('flash'); f.textContent = txt; f.style.opacity = 1; clearTimeout(flashT); flashT = setTimeout(() => f.style.opacity = 0, 1600); }
@@ -993,6 +1022,24 @@ function tick() {
       });
     }
 
+    // hall monitors: out of the classroom during class = lose 75% of your aura (ghost mode hides you)
+    if (PERIODS[S.period].id === 'class') {
+      const myRoom = roomOf(P), out = myRoom !== 'classroom', hidden = NET.role === 'admin' && $('aGhost').checked;
+      monitors.forEach(m => {
+        m.zoneRing.position.set(m.g.position.x, 0.05, m.g.position.z);
+        const sees = out && !hidden && roomOf(m.g.position) === myRoom && m.g.position.distanceTo(P) < MONITOR_R;
+        m.zoneRing.material.color.set(out && !hidden ? 0xff4f7b : 0xffc83d);
+        if (sees && elapsed > (S.caughtCd || 0)) {
+          S.caughtCd = elapsed + 8;
+          const loss = Math.max(0, Math.round(S.aura * 0.75));
+          pop('"HALL PASS? No? Thought so."', '#ff7a1a', m.g.position);
+          flash('🚨 CAUGHT BY THE HALL MONITOR');
+          if (loss) gain(-loss, P, 'caught · -75%'); else pop('caught (no aura left to lose)', '#ff4f7b', P);
+          const c = PERIODS[0]; teleport(c.spawn[0], c.spawn[1], c.ry, c.yaw);
+        }
+      });
+    }
+
     // high looks = people do double takes
     S.dtTick += dt;
     if (S.dtTick > 5) {
@@ -1036,6 +1083,7 @@ function tick() {
       else if (S.leaning) msg = 'Leaning. Farming aura from anyone watching. Move to stop.';
       else if (nearWall()) msg = '<kbd>F</kbd> lean on the wall coolly';
       else if (nearLocker()) msg = '<kbd>F</kbd> lean on your locker';
+      if (!msg && PERIODS[S.period].id === 'class' && roomOf(P) !== 'classroom') msg = '🚨 You\'re skipping class! Stay out of the hall monitors\' circles or lose 75% of your aura';
     }
     $('prompt').innerHTML = msg; $('prompt').style.display = msg ? 'block' : 'none';
   }
@@ -1140,6 +1188,7 @@ function tick() {
 
 function end() {
   S.running = false; S.time = 0; S.busy = null; standUp(true); S.leaning = false; player.g.position.y = 0; closeDialog(); $('prompt').style.display = 'none';
+  monitors.forEach(m => m.zoneRing.visible = false);
   const { r } = rankOf(S.aura);
   const best = Math.max(S.best, Math.round(S.aura));
   if (!NET.online) localStorage.setItem('auraBest', best);
@@ -1264,8 +1313,17 @@ function onPeer(id, m) {
   if (m.t === 'stats') setRemoteLabel(r, m.aura);
 }
 function setRemoteLabel(r, aura) {
+  const { r: rk } = rankOf(aura), text = `${r.name}\n${rk[1]} · ${Math.round(aura)}`;
+  if (r.tag && r.tagText === text) return;
   if (r.tag) { r.g.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); }
-  r.tag = label(`${r.name}\n${Math.round(aura)} aura`, '#1d1a2f'); r.g.add(r.tag);
+  r.tagText = text; r.tag = label(text, ['#1d1a2f', rk[2]]); r.g.add(r.tag);
+}
+// your own name and rank above your head (only redrawn when the rank changes)
+function setMyLabel() {
+  const { r } = rankOf(S.aura), text = `${NET.acct ? NET.acct.name : 'You'}\n${r[1]}`;
+  if (player.tagText === text) return;
+  if (player.tag) { player.g.remove(player.tag); player.tag.material.map.dispose(); player.tag.material.dispose(); }
+  player.tagText = text; player.tag = label(text, ['#1d1a2f', r[2]]); player.g.add(player.tag);
 }
 function removeRemote(id) { const r = NET.remotes.get(id); if (!r) return; closePeer(r); scene.remove(r.g); NET.remotes.delete(id); if (NET.carrying === r.name) NET.carrying = null; refreshAdmin(); }
 const scaleFor = id => NET.scales[id] || NET.scales['*'] || { w: 1, h: 1 };
@@ -1284,13 +1342,25 @@ function applyGift(g) {
 function connectWS() {
   const ws = new WebSocket(SERVER.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(NET.token));
   NET.ws = ws; NET.banned = false;
+  let opened = false;
+  ws.onopen = () => { opened = true; NET.fails = 0; };
   ws.onmessage = e => { try { onNet(JSON.parse(e.data)); } catch {} };
-  ws.onclose = ev => {
+  ws.onclose = async ev => {
     if (NET.ws === ws) NET.ws = null;
     [...NET.remotes.keys()].forEach(removeRemote);
     if (NET.banned) return;
     if (ev.code === 4000) return announce('You logged in somewhere else, so this tab left the yard.');
-    if (NET.online) setTimeout(() => NET.online && !NET.ws && connectWS(), 3000);
+    // the server refused us before we got in: check whether the login is still valid
+    if (!opened && ++NET.fails >= 2) {
+      const ok = await api('/api/me').then(() => true, e => !/log in again/i.test(e.message));
+      if (!ok) {
+        NET.online = false; NET.token = null; localStorage.removeItem('auraToken');
+        S.running = false; ['start', 'end'].forEach(id => $(id).style.display = 'none');
+        $('login').style.display = 'flex'; $('loginErr').textContent = 'Your login expired. Please log in again.';
+        return;
+      }
+    }
+    if (NET.online) setTimeout(() => NET.online && !NET.ws && connectWS(), Math.min(15000, 3000 * (NET.fails || 1)));
   };
 }
 function onNet(m) {
