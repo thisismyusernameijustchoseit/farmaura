@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aura Farm: Recess Edition</title>
+<title>Aura Farm: School Day</title>
 <style>
   :root{
     --ink:#1d1a2f; --paper:#fffaf0; --hot:#ff4f7b; --lime:#c6ff3d; --sky:#58c4ff; --gold:#ffc83d;
@@ -108,12 +108,12 @@
   <div id="lnext"></div>
   <div id="mult">x1.00 AURA GAIN</div>
 </div>
-<div id="timer" class="card"><span>Recess ends in</span><b id="time">3:00</b><span id="netStat" style="text-transform:none;letter-spacing:0"></span></div>
+<div id="timer" class="card"><span id="tLabel">Class ends in</span><b id="time">1:30</b><span id="sched" style="text-transform:none;letter-spacing:0;display:block"></span><span id="netStat" style="text-transform:none;letter-spacing:0"></span></div>
 <div id="keys" class="card">
   <kbd>WASD</kbd> walk · <kbd>Shift</kbd> run<br>
   <kbd>Drag</kbd> turn camera<br>
-  <kbd>E</kbd> talk / hoop / glow up<br>
-  <kbd>F</kbd> lean on the wall<br>
+  <kbd>E</kbd> talk / doors / board / hoop<br>
+  <kbd>F</kbd> lean · sit at desks &amp; tables<br>
   <kbd>M</kbd> hold to mew<br>
   <kbd>1-4</kbd> pick a move
 </div>
@@ -164,18 +164,18 @@
 
 <div id="start" class="overlay" style="display:none">
   <div class="card">
-    <div class="sticker">Recess · 3 minutes</div>
+    <div class="sticker">Full school day · 6 minutes</div>
     <h1>AURA<br><em>FARM</em></h1>
     <div id="whoami"></div>
-    <p>Recess just started. Walk the yard, talk to people, and stack up aura before the bell. Read the room: jocks, nerds, artsy kids, the popular crowd, and teachers all want different energy. Level up your looks at the mirror, the water fountain and the pull-up bar (or just mew) to multiply every bit of aura you earn. Rumor says there are shades on a bench somewhere.</p>
+    <p>One school day to become a legend: <b>Math class</b> → <b>Recess</b> → <b>Lunch</b>. In class, grab a back-row desk and solve problems on the board (just don't get caught talking). At recess, own the yard. At lunch, try to earn a seat at the popular table. Lean on your locker, talk to people, and read the room: jocks, nerds, artsy kids, the popular crowd and teachers all want different energy. Mirrors, fountains, pull-ups, the lunch line and mewing level up your looks and multiply your aura. Rumor says there are shades on a bench somewhere.</p>
     <div class="dailyBox"></div>
-    <button class="go" id="goBtn">STEP OUTSIDE</button>
+    <button class="go" id="goBtn">WALK IN</button>
   </div>
 </div>
 
 <div id="end" class="overlay" style="display:none">
   <div class="card">
-    <div class="sticker">🔔 The bell rang</div>
+    <div class="sticker">🔔 School's out</div>
     <h1>FINAL<br><em id="endAura">0</em></h1>
     <div id="endRank"></div>
     <p id="endNote"></p>
@@ -317,9 +317,9 @@ function bench(x, z, rot = 0) {
 bench(-18, -16); bench(-8, -16); bench(10, -16); bench(-30, 18, Math.PI / 2);
 
 // lunch tables
-function table(x, z) {
-  box(5, 0.25, 2.2, 0x3f8fd9, x, 1.1, z);
-  box(5, 0.2, 0.7, 0x3f8fd9, x, 0.6, z - 1.6); box(5, 0.2, 0.7, 0x3f8fd9, x, 0.6, z + 1.6);
+function table(x, z, c = 0x3f8fd9) {
+  box(5, 0.25, 2.2, c, x, 1.1, z);
+  box(5, 0.2, 0.7, c, x, 0.6, z - 1.6); box(5, 0.2, 0.7, c, x, 0.6, z + 1.6);
   box(0.3, 1.1, 0.3, 0x333333, x - 2, 0.55, z); box(0.3, 1.1, 0.3, 0x333333, x + 2, 0.55, z);
   solid(x, z, 5.2, 4.2);
 }
@@ -351,6 +351,109 @@ const STATIONS = [
   { id: 'fountain', pos: new THREE.Vector3(14, 0, -20.1), r: 2.4, xp: 15, cd: 6, label: 'hydrate (clear skin era)', done: 'SKIN: CLEARING' },
   { id: 'pullup', pos: new THREE.Vector3(36, 0, 2), r: 2.4, xp: 35, cd: 10, label: 'knock out some pull-ups', done: 'GAINS: ACQUIRED' },
 ];
+
+// ---------- inside the school ----------
+// built off to the side of the yard (x = IX) and joined to it by the front door
+const IX = 300;
+const IN_BOUNDS = { minX: IX - 35.3, maxX: IX + 35.3, minZ: -21.3, maxZ: 21.3 };
+const isInside = x => x > 150;
+const floor = (w, d, c, x, z, y = 0.01) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(c)); m.rotation.x = -Math.PI / 2; m.position.set(IX + x, y, z); m.receiveShadow = true; scene.add(m); };
+function sign2d(text, x, y, z, w = 5, bg = '#fff4d6') {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(text, { w: 512, h: 112, bg, font: 'bold 64px Impact, sans-serif' }) }));
+  s.scale.set(w, w * 112 / 512, 1); s.position.set(IX + x, y, z); scene.add(s); return s;
+}
+// a wall along x (at depth z) or along z (at x), with gaps [centre, width] for doorways
+function wallX(z, x1, x2, h, gaps = [], c = 0xf3e6c8) {
+  let x = x1;
+  for (const [gc, gw] of [...gaps, [x2 + 99, 0]].sort((a, b) => a[0] - b[0])) {
+    const end = Math.min(x2, gc - gw / 2);
+    if (end > x) { box(end - x, h, 0.4, c, IX + (x + end) / 2, h / 2, z); solid(IX + (x + end) / 2, z, end - x, 0.4); }
+    x = gc + gw / 2;
+  }
+}
+function wallZ(x, z1, z2, h, gaps = [], c = 0xf3e6c8) {
+  let z = z1;
+  for (const [gc, gw] of [...gaps, [z2 + 99, 0]].sort((a, b) => a[0] - b[0])) {
+    const end = Math.min(z2, gc - gw / 2);
+    if (end > z) { box(0.4, h, end - z, c, IX + x, h / 2, (z + end) / 2); solid(IX + x, (z + end) / 2, 0.4, end - z); }
+    z = gc + gw / 2;
+  }
+}
+floor(74, 46, 0xe9e1cf, 0, 0, 0);
+floor(36, 16, 0xc9a27a, -18, -14);   // classroom (wood)
+floor(36, 16, 0xdfe9ec, 18, -14);    // cafeteria (tiles)
+floor(16, 12, 0xbfe0e6, -28, 16);    // bathroom
+floor(4, 12, 0xd65a5a, 0, 16);       // red carpet to the exit
+// outer walls (tall) and inner walls (low, so the camera sees over them)
+wallX(-22, -36, 36, 7); wallX(22, -36, 36, 7, [[0, 4]]); wallZ(-36, -22, 22, 7); wallZ(36, -22, 22, 7);
+wallX(-6, -36, 36, 3.2, [[-18, 4], [18, 5]]); wallZ(0, -22, -6, 3.2);
+wallX(10, -36, -20, 3.2, [[-23, 3]], 0xd7ecf2); wallZ(-20, 10, 22, 3.2, [], 0xd7ecf2);
+box(4, 3.6, 0.15, 0x9fd8ff, IX, 1.8, 22.1); // glass front doors
+sign2d('EXIT → YARD', 0, 4.6, 21.6, 4.4, '#c6ff3d');
+sign2d('ROOM 101 · MATH', -18, 4.2, -5.6, 5.2);
+sign2d('CAFETERIA', 18, 4.2, -5.6, 4.4);
+sign2d('BATHROOM', -23, 4.2, 10.4, 3.6, '#d7ecf2');
+
+// classroom: chalkboard, teacher's desk, 3 rows of desks (back row = coolest)
+box(14, 3.4, 0.2, 0x2e5a3c, IX - 18, 3, -21.7);
+const boardTxt = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.6), new THREE.MeshBasicMaterial({ map: textTexture('2x + 3 = 11   x = ?', { w: 1024, h: 220, bg: '#2e5a3c', fg: '#f4f4ea', font: 'bold 110px "Chalkboard SE","Comic Sans MS",sans-serif' }) }));
+boardTxt.position.set(IX - 18, 3, -21.58); scene.add(boardTxt);
+box(4, 1.2, 1.8, 0x8a5a33, IX - 31, 0.6, -18); solid(IX - 31, -18, 4, 1.8);
+const DESKS = [];
+for (const [row, z] of [[0, -16], [1, -12.5], [2, -9]])
+  for (const x of [-30, -24, -18, -12, -6]) {
+    box(1.4, 0.12, 0.9, 0xd8b98a, IX + x, 1.15, z); box(1.2, 1.1, 0.1, 0x777777, IX + x, 0.55, z - 0.35);
+    box(0.9, 0.1, 0.8, 0x3f5fa8, IX + x, 0.55, z + 1); box(0.9, 0.9, 0.1, 0x3f5fa8, IX + x, 1.05, z + 1.4);
+    solid(IX + x, z, 1.4, 0.9);
+    DESKS.push({ kind: 'desk', back: row === 2, pos: new THREE.Vector3(IX + x, -0.35, z + 1), ry: Math.PI, exit: new THREE.Vector3(IX + x + 1.6, 0, z + 1), who: null });
+  }
+
+// cafeteria: lunch line, vending machine, tables (one of them is THE popular table)
+box(20, 1.3, 1.2, 0xbfc7d1, IX + 16, 0.65, -21); solid(IX + 16, -21, 20, 1.2);
+for (let i = 0; i < 5; i++) box(2.6, 0.25, 0.9, [0xf5a623, 0x7ec8a9, 0xff8fc4, 0xffffff, 0xd65a5a][i], IX + 8.5 + i * 3.8, 1.42, -21);
+sign2d('LUNCH LINE', 16, 3.4, -21.5, 4);
+box(2.2, 3.4, 1.2, 0xe8462f, IX + 33, 1.7, -20.6); box(1.6, 2, 0.1, 0x9fd8ff, IX + 33, 2.1, -19.95); solid(IX + 33, -20.6, 2.2, 1.2);
+const TABLES = [[10, -15.5, 0x3f8fd9], [24, -15.5, 0xff8fc4, true], [10, -9.5, 0x3f8fd9], [24, -9.5, 0x3f8fd9]].map(([x, z, c, popular]) => {
+  table(IX + x, z, c);
+  const seats = [];
+  for (const dx of [-1.5, 0, 1.5]) {
+    seats.push({ kind: 'table', popular, pos: new THREE.Vector3(IX + x + dx, -0.2, z - 1.6), ry: 0, exit: new THREE.Vector3(IX + x + dx, 0, z - 2.75), who: null });
+    seats.push({ kind: 'table', popular, pos: new THREE.Vector3(IX + x + dx, -0.2, z + 1.6), ry: Math.PI, exit: new THREE.Vector3(IX + x + dx, 0, z + 2.75), who: null });
+  }
+  return { x: IX + x, z, popular, seats };
+});
+sign2d('POPULAR TABLE · 1000+ AURA ONLY', 24, 3.2, -15.5, 6, '#ff8fc4');
+
+// hallway lockers (F to lean on them) + trophy case
+const LOCKERS = [[-35, -21], [-15, -1], [1, 15], [21, 35]];
+LOCKERS.forEach(([a, b], i) => {
+  for (let x = a; x < b; x += 1) { box(0.95, 2.6, 0.6, [0x58c4ff, 0xff4f7b, 0xffc83d, 0x3fd17a][i], IX + x + 0.5, 1.3, -5.5); box(0.1, 0.1, 0.05, 0x333333, IX + x + 0.8, 1.4, -5.18); }
+  solid(IX + (a + b) / 2, -5.5, b - a, 0.6);
+});
+box(10, 2.6, 0.8, 0x9fd8ff, IX + 15, 1.3, 21.4);
+for (let i = 0; i < 4; i++) box(0.5, 0.9, 0.5, 0xffc83d, IX + 11.5 + i * 2.3, 1.2, 21.4);
+sign2d('TROPHIES', 15, 3.2, 21.3, 3);
+
+// bathroom: mirror, sinks, stalls
+box(6, 2, 0.1, 0xe6f7ff, IX - 31, 2.4, 10.3); box(6, 1, 0.9, 0xffffff, IX - 31, 0.5, 10.7); solid(IX - 31, 10.7, 6, 0.9);
+for (let i = 0; i < 3; i++) { box(0.2, 2.4, 2.4, 0xa8c8d0, IX - 32, 1.2, 15.2 + i * 2.6); }
+box(0.2, 2.4, 7, 0xa8c8d0, IX - 28, 1.2, 17.5); solid(IX - 32, 17.5, 8, 7);
+
+STATIONS.push(
+  { id: 'mirror2', anim: 'mirror', pos: new THREE.Vector3(IX - 31, 0, 11.8), r: 2.4, xp: 25, cd: 8, label: 'fix your hair in the bathroom mirror', done: 'HAIR: FIXED' },
+  { id: 'lunch', anim: 'fountain', pos: new THREE.Vector3(IX + 16, 0, -19.6), r: 3.2, xp: 30, cd: 14, label: 'grab lunch (protein = gains)', done: 'FUELED UP' },
+  { id: 'vending', anim: 'fountain', pos: new THREE.Vector3(IX + 33, 0, -19.1), r: 2, xp: 12, cd: 8, label: 'buy a drink from the vending machine', done: 'ELECTROLYTES' },
+);
+const BOARD = new THREE.Vector3(IX - 18, 0, -19.8);
+// walking through the front door either way
+const DOORS = [
+  { pos: new THREE.Vector3(0, 0, -20.4), r: 2.8, label: 'go inside the school', to: new THREE.Vector3(IX, 0, 18.5), ry: Math.PI, yaw: 0 },
+  { pos: new THREE.Vector3(IX, 0, 20.2), r: 2.8, label: 'go out to the yard', to: new THREE.Vector3(0, 0, -18.2), ry: 0, yaw: Math.PI },
+];
+const ZONES = {
+  classroom: [IX - 34, IX - 3, -20.5, -7.5], cafeteria: [IX + 3, IX + 34, -20.5, -7.5],
+  hallway: [IX - 34, IX + 34, -4, 8], front: [IX - 28, IX - 8, -20.5, -18.5],
+};
 
 // clouds
 const clouds = [];
@@ -454,11 +557,14 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 
 // ---------- collision ----------
 function blocked(x, z, r = 0.5) {
-  if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
+  const B = isInside(x) ? IN_BOUNDS : BOUNDS;
+  if (x < B.minX || x > B.maxX || z < B.minZ || z > B.maxZ) return true;
   return colliders.some(c => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
 }
-function randomSpot() {
-  for (;;) { const x = -38 + Math.random() * 76, z = -19 + Math.random() * 57; if (!blocked(x, z, 1)) return new THREE.Vector3(x, 0, z); }
+function randomSpot(zone = 'yard') {
+  const [x1, x2, z1, z2] = ZONES[zone] || [-38, 38, -19, 38];
+  for (let i = 0; i < 300; i++) { const x = x1 + Math.random() * (x2 - x1), z = z1 + Math.random() * (z2 - z1); if (!blocked(x, z, 1)) return new THREE.Vector3(x, 0, z); }
+  return new THREE.Vector3((x1 + x2) / 2, 0, (z1 + z2) / 2);
 }
 
 // ---------- entities ----------
@@ -468,7 +574,7 @@ player.lasers = makeLasers(player.g);
 const npcs = ROSTER.map(([name, type, shirt, pants, skin, hair, long]) => {
   const p = makePerson({ shirt, pants, skin, hair, long });
   p.g.add(label(`${name} · ${TYPES[type].name}`, TYPES[type].color));
-  Object.assign(p, { name, type, target: randomSpot(), wait: Math.random() * 3, lastTalk: -999 });
+  Object.assign(p, { name, type, zone: 'yard', seat: null, target: randomSpot(), wait: Math.random() * 3, lastTalk: -999 });
   p.g.position.copy(randomSpot());
   return p;
 });
@@ -490,15 +596,99 @@ ball.castShadow = true; ball.visible = false; scene.add(ball);
 
 // ---------- state ----------
 const RECESS = 180;
+// the school day: the bell moves everyone to the next period
+const PERIODS = [
+  { id: 'class', name: 'Math class', dur: 90, bell: '🔔 PERIOD 1: MATH CLASS', spawn: [IX - 21, -7.3], ry: Math.PI, yaw: 0 },
+  { id: 'recess', name: 'Recess', dur: RECESS, bell: '🔔 RECESS! GET OUTSIDE', spawn: [0, -17], ry: 0, yaw: Math.PI },
+  { id: 'lunch', name: 'Lunch', dur: 90, bell: '🔔 LUNCH TIME', spawn: [IX + 18, -7.5], ry: Math.PI, yaw: 0 },
+];
+const DAY_LEN = PERIODS.reduce((s, p) => s + p.dur, 0);
+const fmt = t => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+function periodLengths() { return PERIODS.map(p => p.dur + (p.id === 'recess' ? S.bonusTime || 0 : 0)); }
+// which period we're in, and how long until its bell
+function periodNow() {
+  const lens = periodLengths(), total = lens.reduce((a, b) => a + b, 0);
+  let t = total - S.time;
+  for (let i = 0; i < lens.length; i++) { if (t < lens[i] || i === lens.length - 1) return { i, left: lens[i] - t }; t -= lens[i]; }
+}
+function teleport(x, z, ry, yaw) {
+  standUp(true); S.leaning = false; S.busy = null; closeDialog();
+  player.g.position.set(x, 0, z); player.g.rotation.set(0, ry, 0);
+  camYaw = yaw; S.snapCam = true;
+}
+function seatNpc(n, seat) { if (n.seat) n.seat.who = null; n.seat = seat; if (seat) { seat.who = n; n.g.position.copy(seat.pos); n.g.rotation.y = seat.ry; } }
+function enterPeriod(i) {
+  S.period = i; const P = PERIODS[i];
+  [...DESKS, ...TABLES.flatMap(t => t.seats)].forEach(s => s.who = null);
+  teleport(P.spawn[0], P.spawn[1], P.ry, P.yaw);
+  const kids = npcs.filter(n => n.type !== 'teacher'), [hargrove, okafor] = npcs.filter(n => n.type === 'teacher');
+  npcs.forEach(n => { n.seat = null; n.g.position.y = 0; });
+  if (P.id === 'class') {
+    const free = [...DESKS].sort(() => Math.random() - 0.5);
+    kids.forEach(n => { n.zone = 'classroom'; seatNpc(n, free.pop()); });
+    okafor.zone = 'front'; hargrove.zone = 'hallway';
+  } else if (P.id === 'recess') {
+    npcs.forEach(n => n.zone = 'yard');
+  } else {
+    const popSeats = TABLES.find(t => t.popular).seats.slice(), other = TABLES.filter(t => !t.popular).flatMap(t => t.seats).sort(() => Math.random() - 0.5);
+    kids.forEach((n, k) => {
+      n.zone = k % 5 === 4 ? 'hallway' : 'cafeteria';
+      if (n.type === 'popular') seatNpc(n, popSeats.shift());
+      else if (k % 2) seatNpc(n, other.pop());
+    });
+    hargrove.zone = 'cafeteria'; okafor.zone = 'hallway';
+  }
+  npcs.forEach(n => { if (!n.seat) { n.g.position.copy(randomSpot(n.zone)); n.target = randomSpot(n.zone); n.wait = Math.random() * 2; } });
+  flash(P.bell);
+  updateHud();
+}
 let S;
 function reset() {
-  S = { aura: 0, time: RECESS, mult: 1, running: false, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0,
+  S = { aura: 0, time: DAY_LEN, mult: 1, running: false, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0, period: 0, sit: null, sitTick: 0, boardCd: 0,
     best: NET.acct ? NET.acct.best : +(localStorage.getItem('auraBest') || 0), lastRank: 1, lvl: 1, lxp: 0, cds: {}, busy: null, mewTick: 0, dtTick: 0 };
   player.g.position.set(0, 0, 8); player.g.rotation.y = Math.PI; player.shades.visible = false;
   shadesPick.position.set(-18, 1.35, -16); shadesPick.visible = true;
-  npcs.forEach(n => { n.lastTalk = -999; n.g.position.copy(randomSpot()); });
+  npcs.forEach(n => { n.lastTalk = -999; seatNpc(n, null); n.zone = 'yard'; n.g.position.copy(randomSpot()); });
+  allSeats().forEach(s => s.who = null);
   applyLooks();
   updateHud();
+}
+// sitting at a desk or cafeteria table: farm aura from anyone watching, like leaning
+function sitAt(seat) {
+  if (seat.kind === 'table' && seat.popular && S.aura < 1000) {
+    const host = npcs.find(n => n.seat && n.seat.popular) || player;
+    pop('"Um... that seat\'s taken."', '#ff8fc4', host.g.position);
+    return gain(-40, player.g.position, 'rejected');
+  }
+  S.leaning = false; S.sit = seat; seat.who = 'me'; S.sitTick = 0; S.sitN = 0;
+  player.g.position.copy(seat.pos); player.g.rotation.set(0, seat.ry, 0);
+  if (seat.popular) flash('💅 YOU SIT AT THE POPULAR TABLE');
+}
+function standUp(quiet) {
+  if (!S || !S.sit) return;
+  const s = S.sit; S.sit = null; s.who = null;
+  if (!quiet) player.g.position.copy(s.exit);
+  player.g.position.y = 0; player.legL.rotation.x = player.legR.rotation.x = 0;
+}
+const allSeats = () => [...DESKS, ...TABLES.flatMap(t => t.seats)];
+function nearSeat() {
+  let best = null, bd = 2;
+  allSeats().forEach(s => { if (s.who) return; const d = Math.hypot(player.g.position.x - s.pos.x, player.g.position.z - s.pos.z); if (d < bd) { bd = d; best = s; } });
+  return best;
+}
+const nearLocker = () => { const P = player.g.position; return isInside(P.x) && P.z < -3.6 && P.z > -5.3 && LOCKERS.some(([a, b]) => P.x > IX + a && P.x < IX + b); };
+const nearDoor = () => DOORS.find(d => Math.hypot(player.g.position.x - d.pos.x, player.g.position.z - d.pos.z) < d.r);
+const nearBoard = () => Math.hypot(player.g.position.x - BOARD.x, player.g.position.z - BOARD.z) < 3;
+const inClassroom = p => isInside(p.x) && p.x < IX && p.z < -6;
+// solving the problem on the board: big win in front of people, big L if you get it wrong
+function solveBoard() {
+  const watchers = audience(16), ok = Math.random() < 0.45 + S.lvl * 0.03 + (S.period === 0 ? 0.1 : 0);
+  S.boardCd = 12; player.g.rotation.y = Math.PI;
+  const okafor = npcs.find(n => n.name === 'Ms. Okafor');
+  if (ok) {
+    if (okafor && okafor.g.position.distanceTo(player.g.position) < 14) pop('"Correct! x = 4."', '#1f8a5a', okafor.g.position);
+    gain(90 + watchers * 20, player.g.position, watchers ? `BIG BRAIN · ${watchers} saw it` : 'BIG BRAIN');
+  } else gain(-45 - watchers * 10, player.g.position, watchers ? `WRONG ANSWER · ${watchers} saw it` : 'WRONG ANSWER');
 }
 let camYaw = 0, elapsed = 0;
 const auraMult = () => S.mult * (1 + 0.08 * (S.lvl - 1));
@@ -521,9 +711,11 @@ function updateHud() {
     $('lnext').textContent = `${Math.ceil(lookNeed(S.lvl) - S.lxp)} looks XP to Lv ${S.lvl + 1}`;
   } else { $('lbar').firstElementChild.style.width = '100%'; $('lnext').textContent = 'Maxxed. Mirrors fear you.'; }
   $('mult').textContent = `x${auraMult().toFixed(2)} AURA GAIN${S.mult > 1 ? ' · 🕶' : ''}`;
-  const t = Math.max(0, Math.ceil(S.time));
-  $('time').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-  $('time').style.color = t <= 20 ? '#ff4f7b' : '';
+  const { i: pi, left } = periodNow(), nextP = PERIODS[pi + 1];
+  $('tLabel').textContent = `${PERIODS[pi].name} ends in`;
+  $('time').textContent = fmt(left);
+  $('time').style.color = left <= 10 ? '#ff4f7b' : '';
+  $('sched').textContent = `${nextP ? `Next: ${nextP.name}` : 'Last period'} · day ends in ${fmt(S.time)}`;
   if (i > S.lastRank) flash(`RANK UP: ${r[1].toUpperCase()}`);
   S.lastRank = i;
 }
@@ -620,8 +812,16 @@ function interact() {
       pop('"Bro we JUST talked."', '#fff', n.g.position);
       return gain(-35, player.g.position, 'clingy');
     }
+    // chatting during math class is risky if the teacher is close by
+    const okafor = npcs.find(t => t.name === 'Ms. Okafor');
+    if (S.period === 0 && n.type !== 'teacher' && inClassroom(player.g.position) && okafor && okafor.g.position.distanceTo(player.g.position) < 12 && Math.random() < 0.35) {
+      n.lastTalk = elapsed;
+      pop('"Something you\'d like to share with the class?"', '#1f8a5a', okafor.g.position);
+      return gain(-40, player.g.position, 'caught talking');
+    }
     return openDialog(n);
   }
+  if (S.sit) return;
   const st = nearStation();
   if (st) {
     if (!stationReady(st)) return pop(`wait ${Math.ceil(S.cds[st.id] - elapsed)}s`, '#fff', player.g.position);
@@ -630,6 +830,9 @@ function interact() {
     player.g.rotation.y = st.id === 'pullup' ? Math.PI : Math.PI;
     return;
   }
+  const door = nearDoor();
+  if (door) return teleport(door.to.x, door.to.z, door.ry, door.yaw);
+  if (nearBoard()) return S.boardCd > 0 ? pop(`wait ${Math.ceil(S.boardCd)}s`, '#fff', player.g.position) : solveBoard();
   if (nearHoop() && !S.shot && S.shotCd <= 0) shoot();
 }
 function shoot() {
@@ -645,8 +848,12 @@ function shoot() {
 }
 function toggleLean() {
   if (!S.running || S.dialog || S.busy) return;
+  if (S.sit) return standUp();
   if (S.leaning) { S.leaning = false; return; }
-  if (!nearWall()) return pop('Find the school wall to lean on', '#fff', player.g.position);
+  const seat = nearSeat();
+  if (seat) return sitAt(seat);
+  if (nearLocker()) { S.leaning = true; player.g.position.z = -4.7; player.g.rotation.y = 0; return; }
+  if (!nearWall()) return pop(isInside(player.g.position.x) ? 'Find a locker, desk or table' : 'Find the school wall to lean on', '#fff', player.g.position);
   S.leaning = true; player.g.position.z = -21.2; player.g.rotation.y = 0;
 }
 
@@ -686,7 +893,8 @@ function tick() {
   if (S.running) {
     S.time = (S.endAt - Date.now()) / 1000; // real clock, keeps running while the tab is in the background
     if (S.time <= 0) end();
-    S.shotCd -= dt;
+    else { const { i } = periodNow(); if (i !== S.period) enterPeriod(i); }
+    S.shotCd -= dt; S.boardCd -= dt;
 
     let f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
     let r = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
@@ -694,6 +902,7 @@ function tick() {
     const moving = f || r;
     movingNow = !!moving;
     if (moving && S.leaning) S.leaning = false;
+    if (moving && S.sit) standUp();
     const mewing = keys.m && !S.dialog && !S.busy;
     if (moving) {
       const sp = (keys.shift ? 11 : 7) * (mewing ? 0.5 : 1) * dt, l = Math.hypot(f, r);
@@ -716,9 +925,9 @@ function tick() {
     // looksmaxxing station animation
     if (S.busy) {
       const b = S.busy; b.t -= dt;
-      const ph = (1.4 - b.t) * 9;
-      if (b.st.id === 'mirror') { player.armR.rotation.x = Math.PI + Math.sin(ph) * 0.3; player.armL.rotation.x = Math.PI - 0.3; }
-      if (b.st.id === 'fountain') { player.g.rotation.x = 0.35; }
+      const ph = (1.4 - b.t) * 9, anim = b.st.anim || b.st.id;
+      if (anim === 'mirror') { player.armR.rotation.x = Math.PI + Math.sin(ph) * 0.3; player.armL.rotation.x = Math.PI - 0.3; }
+      if (anim === 'fountain') { player.g.rotation.x = 0.35; }
       if (b.st.id === 'pullup') { player.armL.rotation.x = player.armR.rotation.x = Math.PI; P.y = 0.6 + Math.abs(Math.sin(ph * 0.6)) * 0.8; }
       if (b.t <= 0) {
         P.y = 0; player.g.rotation.x = 0;
@@ -739,6 +948,20 @@ function tick() {
         if (w) gain(w * 8, P, `${w} watching`); else pop('nobody\'s watching...', '#fff', P);
       }
     } else if (!S.busy) { player.armL.rotation.z = player.armR.rotation.z = 0; player.g.rotation.x = 0; }
+
+    // sitting: back row and the popular table pay extra
+    if (S.sit) {
+      const s = S.sit; P.copy(s.pos); player.g.rotation.y = s.ry;
+      player.legL.rotation.x = player.legR.rotation.x = -1.45; player.armL.rotation.x = player.armR.rotation.x = -0.5;
+      S.sitTick += dt;
+      if (S.sitTick > 1.5) {
+        S.sitTick = 0; S.sitN = (S.sitN || 0) + 1;
+        // a crowded classroom would be too easy, so the payout fades the longer you sit
+        const w = Math.min(5, audience(14)), k = (s.popular ? 2 : s.back ? 1.5 : 1) * Math.max(0.25, 1.1 - S.sitN * 0.1);
+        const tag = s.popular ? 'popular table' : s.back ? 'back row' : '';
+        if (w) gain(w * 6 * k, P, `${w} watching${tag ? ' · ' + tag : ''}`); else pop('nobody\'s watching...', '#fff', P);
+      }
+    }
 
     // admin abilities
     if (NET.fx.fly && !NET.carried) {
@@ -800,14 +1023,19 @@ function tick() {
 
     let msg = '';
     if (!S.dialog) {
-      const n = nearestNpc(), st = nearStation();
+      const n = nearestNpc(), st = nearStation(), door = !n && !st && nearDoor(), seat = !S.sit && nearSeat();
       if (S.busy) msg = 'Looksmaxxing in progress...';
       else if (mewing) msg = 'Mewing 🤫 · looks XP every 2s · walking slower';
       else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}`;
+      else if (S.sit) msg = `Sitting${S.sit.popular ? ' at the popular table' : S.sit.back ? ' in the back row' : ''}. Farming aura from anyone watching. <kbd>F</kbd> or move to stand up.`;
       else if (st) msg = stationReady(st) ? `<kbd>E</kbd> ${st.label} (+${st.xp} looks XP)` : `${st.label} · ready in ${Math.ceil(S.cds[st.id] - elapsed)}s`;
+      else if (door) msg = `<kbd>E</kbd> ${door.label}`;
+      else if (nearBoard()) msg = S.boardCd > 0 ? `Board · ready in ${Math.ceil(S.boardCd)}s` : '<kbd>E</kbd> solve the problem on the board (risky, crowds boost it)';
+      else if (seat) msg = seat.kind === 'desk' ? `<kbd>F</kbd> sit at this desk${seat.back ? ' (back row = cooler)' : ''}` : seat.popular ? '<kbd>F</kbd> sit at the popular table (1000+ aura or get rejected)' : '<kbd>F</kbd> sit at this table';
       else if (nearHoop() && !S.shot) msg = '<kbd>E</kbd> shoot your shot (crowds boost the payout)';
       else if (S.leaning) msg = 'Leaning. Farming aura from anyone watching. Move to stop.';
       else if (nearWall()) msg = '<kbd>F</kbd> lean on the wall coolly';
+      else if (nearLocker()) msg = '<kbd>F</kbd> lean on your locker';
     }
     $('prompt').innerHTML = msg; $('prompt').style.display = msg ? 'block' : 'none';
   }
@@ -819,15 +1047,20 @@ function tick() {
       pos.y = n.zapT > 0 ? Math.sin((1.2 - n.zapT) / 1.2 * Math.PI) * 1.5 : 0;
       return;
     }
+    if (n.seat) {
+      pos.copy(n.seat.pos); if (S.dialog !== n) n.g.rotation.y = n.seat.ry;
+      n.legL.rotation.x = n.legR.rotation.x = -1.45; n.armL.rotation.x = n.armR.rotation.x = -0.5;
+      return;
+    }
     if (S.dialog !== n) {
       if (n.wait > 0) n.wait -= dt;
       else {
         const to = n.target.clone().sub(pos); to.y = 0; const d = to.length();
-        if (d < 0.5) { n.wait = 1 + Math.random() * 4; n.target = randomSpot(); }
+        if (d < 0.5) { n.wait = 1 + Math.random() * 4; n.target = randomSpot(n.zone); }
         else {
           to.normalize().multiplyScalar(2.2 * dt);
           const nx = pos.x + to.x, nz = pos.z + to.z;
-          if (blocked(nx, nz) || Math.hypot(nx - P.x, nz - P.z) < 1) { n.target = randomSpot(); n.wait = 0.5; }
+          if (blocked(nx, nz) || Math.hypot(nx - P.x, nz - P.z) < 1) { n.target = randomSpot(n.zone); n.wait = 0.5; }
           else { pos.x = nx; pos.z = nz; n.g.rotation.y = Math.atan2(to.x, to.z); moving = true; }
         }
       }
@@ -882,7 +1115,13 @@ function tick() {
   hand.rotation.z = -elapsed * 0.5;
 
   const cz = Math.max(1, player.g.scale.y * 0.75); // pull the camera back for giants
-  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * 14 * cz, 9 * cz + P.y, P.z + Math.cos(camYaw) * 14 * cz);
+  const inside = isInside(P.x), dist = (inside ? 10 : 14) * cz;
+  const want = new THREE.Vector3(P.x + Math.sin(camYaw) * dist, (inside ? 8 : 9) * cz + P.y, P.z + Math.cos(camYaw) * dist);
+  if (inside) { want.x = Math.max(IN_BOUNDS.minX, Math.min(IN_BOUNDS.maxX, want.x)); want.z = Math.max(-21, Math.min(21, want.z)); }
+  // warm indoor sky vs blue outdoor sky
+  const sky = inside ? 0xf6e7c8 : 0xbfe6ff;
+  if (scene.background.getHex() !== sky) { scene.background.set(sky); scene.fog.color.set(sky); }
+  if (S.snapCam || camPos.distanceTo(want) > 60) { camPos.copy(want); S.snapCam = false; }
   camPos.lerp(want, 1 - Math.pow(0.001, dt));
   camera.position.copy(camPos); camera.lookAt(P.x, 1.6 * cz + P.y, P.z);
 
@@ -900,18 +1139,18 @@ function tick() {
 }
 
 function end() {
-  S.running = false; S.time = 0; S.busy = null; player.g.position.y = 0; closeDialog(); $('prompt').style.display = 'none';
+  S.running = false; S.time = 0; S.busy = null; standUp(true); S.leaning = false; player.g.position.y = 0; closeDialog(); $('prompt').style.display = 'none';
   const { r } = rankOf(S.aura);
   const best = Math.max(S.best, Math.round(S.aura));
   if (!NET.online) localStorage.setItem('auraBest', best);
   renderBoard(null);
   if (NET.online) {
     if (S.runOk && NET.ws && NET.ws.readyState === 1) send({ t: 'score', aura: Math.round(S.aura) });
-    else renderBoard([], 'Score not saved: you weren\'t connected to the server when recess started.');
+    else renderBoard([], 'Score not saved: you weren\'t connected to the server when the day started.');
   }
   $('endAura').textContent = Math.round(S.aura);
   $('endRank').textContent = `${r[1]} · Looks Lv ${S.lvl}`;
-  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this recess for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Face card: ${LOOKS[S.lvl - 1]}. Best run: ${best}.`;
+  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this school day for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Face card: ${LOOKS[S.lvl - 1]}. Best run: ${best}.`;
   $('end').style.display = 'flex';
   renderDaily();
 }
@@ -1044,7 +1283,7 @@ function applyGift(g) {
 
 function connectWS() {
   const ws = new WebSocket(SERVER.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(NET.token));
-  NET.ws = ws;
+  NET.ws = ws; NET.banned = false;
   ws.onmessage = e => { try { onNet(JSON.parse(e.data)); } catch {} };
   ws.onclose = ev => {
     if (NET.ws === ws) NET.ws = null;
@@ -1082,7 +1321,7 @@ function onNet(m) {
     const why = m.reason ? ` Reason: ${m.reason}` : '';
     const mins = m.until ? Math.max(1, Math.ceil((m.until - Date.now() - (NET.offset || 0)) / 60000)) : 0;
     $('login').style.display = 'flex';
-    $('loginErr').textContent = m.deleted ? 'This account was deleted by an admin.'
+    $('loginErr').textContent = m.msg ? m.msg : m.deleted ? 'This account was deleted by an admin.'
       : mins ? `You've been timed out for ${mins < 60 ? mins + ' min' : mins < 2880 ? Math.round(mins / 60) + ' h' : Math.round(mins / 1440) + ' days'}.${why}`
       : `This account has been banned from the yard.${why}`;
   }
@@ -1097,7 +1336,8 @@ function onNet(m) {
     else { const r = NET.remotes.get(m.id); if (r) applyFx(r, m); }
   }
   if (m.t === 'god') setGod(m.id ? m : null);
-  if (m.t === 'run') { NET.offset = m.now - Date.now(); S.endAt = m.end - NET.offset; S.runOk = true; }
+  // an old server only knows 3-minute recesses, so never let it cut the day short
+  if (m.t === 'run') { NET.offset = m.now - Date.now(); const e = m.end - NET.offset; if (e > S.endAt - 5000) S.endAt = e; S.runOk = true; }
   if (m.t === 'scoreOk') { if (NET.acct) NET.acct.best = m.best; api('/api/leaderboard').then(j => renderBoard(j.top)).catch(() => renderBoard([])); }
   if (m.t === 'scoreBad') renderBoard([], m.reason);
   if (m.t === 'zapped') {
@@ -1146,7 +1386,8 @@ function setFx(k) {
   refreshAdmin();
 }
 function zapNpc(n, fx, fz) {
-  const pos = n.g.position; n.zapT = 1.2; n.wait = 0; n.target = randomSpot();
+  if (n.seat) { n.seat.who = null; n.seat = null; n.legL.rotation.x = n.legR.rotation.x = 0; }
+  const pos = n.g.position; n.zapT = 1.2; n.wait = 0; n.target = randomSpot(n.zone);
   for (let i = 0; i < 8; i++) { const nx = pos.x + fx * 0.5, nz = pos.z + fz * 0.5; if (blocked(nx, nz)) break; pos.x = nx; pos.z = nz; }
   pop('⚡ ZAPPED', '#ff2a2a', pos);
 }
@@ -1228,13 +1469,14 @@ async function boot() {
   $('login').style.display = 'flex';
 }
 
-// the server stamps when each recess starts, so nobody can pause or stretch their timer
+// the server stamps when each school day starts, so nobody can pause or stretch their timer
 function startRun() {
   reset(); applyScales(); S.running = true;
   applyPending(); NET.gifts.splice(0).forEach(applyGift);
-  const dur = RECESS + (S.bonusTime || 0);
+  const dur = DAY_LEN + (S.bonusTime || 0);
   S.endAt = Date.now() + dur * 1000; S.time = dur; S.runOk = false;
   send({ t: 'runStart', dur });
+  enterPeriod(0);
   clk.getDelta(); updateHud();
 }
 $('goBtn').onclick = () => { $('start').style.display = 'none'; startRun(); };
