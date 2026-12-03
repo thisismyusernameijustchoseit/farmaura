@@ -16,12 +16,15 @@ async function sign(env, data) {
   return hex(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
 function same(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
-async function makeToken(env, uid) { const body = `${uid}.${Date.now() + 30 * 864e5}`; return `${body}.${await sign(env, body)}`; }
+// tokens are tied to the password, so changing it logs that account out everywhere
+const pwTag = u => String(u.pass_hash || '').slice(0, 16);
+async function makeToken(env, u) { const body = `${u.id}.${Date.now() + 30 * 864e5}`; return `${body}.${await sign(env, `${body}.${pwTag(u)}`)}`; }
 async function userFromToken(env, token) {
   const [uid, exp, sig] = String(token || '').split('.');
-  if (!sig || Number(exp) < Date.now() || !same(sig, await sign(env, `${uid}.${exp}`))) return null;
+  if (!sig || Number(exp) < Date.now()) return null;
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(Number(uid)).first();
-  return u && !activeBan(u) && u.approved !== 0 ? u : null;
+  if (!u || !same(sig, await sign(env, `${uid}.${exp}.${pwTag(u)}`))) return null;
+  return !activeBan(u) && u.approved !== 0 ? u : null;
 }
 // a ban with ban_until set is a timeout: it stops counting once that time has passed
 const activeBan = u => !!u.banned && !(u.ban_until > 0 && u.ban_until <= Date.now());
@@ -45,7 +48,7 @@ async function setBan(env, id, on, reason = '', mins = 0) {
 const bearer = req => (req.headers.get('authorization') || '').replace(/^Bearer /, '');
 const isAdminName = (env, name) => !!env.ADMIN_USERNAME && name.toLowerCase() === env.ADMIN_USERNAME.toLowerCase();
 // every admin power is its own permission; the owner (ADMIN_USERNAME) always has all of them
-const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'delete', 'admins'];
+const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'delete', 'passwords', 'admins'];
 const permsOf = (env, u) => isAdminName(env, u.username) ? [...PERMS] : String(u.perms || '').split(',').filter(p => PERMS.includes(p));
 async function getSetting(env, key) {
   try { const r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first(); return r ? r.value : null; } catch { return null; }
@@ -64,13 +67,13 @@ async function register(req, env) {
   const { username = '', password = '' } = await req.json().catch(() => ({}));
   if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) return json({ error: 'Username must be 3-16 letters, numbers or _' }, 400);
   if (password.length < 6 || password.length > 64) return json({ error: 'Password must be 6-64 characters' }, 400);
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16))), pass_hash = await hashPw(password, salt);
   const role = isAdminName(env, username) ? 'admin' : 'player';
   const needsApproval = role !== 'admin' && await getSetting(env, 'require_approval') === '1';
   const sql = needsApproval
     ? 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at, approved) VALUES (?, ?, ?, ?, ?, ?, 0)'
     : 'INSERT INTO users (username, username_lower, pass_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?, ?)';
-  const insert = async () => env.DB.prepare(sql).bind(username, username.toLowerCase(), await hashPw(password, salt), salt, role, Date.now()).run();
+  const insert = () => env.DB.prepare(sql).bind(username, username.toLowerCase(), pass_hash, salt, role, Date.now()).run();
   let r;
   try { r = await insert(); }
   catch (e) {
@@ -85,7 +88,7 @@ async function register(req, env) {
     } else return json({ error: 'Sign-up failed: ' + msg }, 500);
   }
   if (needsApproval) return json({ pending: true, message: 'Account created! An admin needs to approve it before you can play.' });
-  return json({ token: await makeToken(env, r.meta.last_row_id) });
+  return json({ token: await makeToken(env, { id: r.meta.last_row_id, pass_hash }) });
 }
 // adds the columns from the database update if they're missing (errors mean they already exist)
 async function ensureColumns(env) {
@@ -103,7 +106,7 @@ async function login(req, env) {
   if (u.banned) await setBan(env, u.id, false); // timeout is over
   if (u.approved === 0) return json({ error: 'Your account is waiting for an admin to approve it' }, 403);
   if (isAdminName(env, u.username) && u.role !== 'admin') await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(u.id).run();
-  return json({ token: await makeToken(env, u.id) });
+  return json({ token: await makeToken(env, u) });
 }
 async function withUser(req, env, fn) {
   const u = await userFromToken(env, bearer(req));
@@ -156,6 +159,16 @@ async function adminApi(req, env, u, route) {
     if (tOwner || (tAdmin && !owner)) return json({ error: 'Only the owner can ban an admin' }, 403);
     const b = await setBan(env, t.id, !!body.banned, body.reason, num(body.mins, 0, 527040));
     if (body.banned) await yard('kick', b);
+    return json({ ok: true });
+  }
+  if (route === 'password') {
+    if (!can('passwords')) return json({ error: 'You need the "Change passwords" permission' }, 403);
+    if ((tOwner && t.id !== u.id) || (tAdmin && !owner && t.id !== u.id)) return json({ error: 'Only the owner can change an admin\'s password' }, 403);
+    const pw = String(body.password || '');
+    if (pw.length < 6 || pw.length > 64) return json({ error: 'Password must be 6-64 characters' }, 400);
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    await env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(await hashPw(pw, salt), salt, t.id).run();
+    if (t.id !== u.id) await yard('kick', { msg: 'An admin changed your password. Log in again with the new one.' });
     return json({ ok: true });
   }
   if (route === 'delete') {
@@ -263,9 +276,9 @@ export class Yard {
     this.from(t.p, { t: 'leave', id: t.p.uid });
     try { t.ws.close(4001, 'Banned'); } catch {}
   }
-  async internal({ op, name, reason, until }) {
+  async internal({ op, name, reason, until, msg }) {
     const t = this.find(name);
-    if (t && (op === 'kick' || op === 'delete')) this.kick(t, { deleted: op === 'delete', reason, until });
+    if (t && (op === 'kick' || op === 'delete')) this.kick(t, { deleted: op === 'delete', reason, until, msg });
     if (t && op === 'reset') this.send(t.ws, { t: 'reset' });
     if (t && op === 'refresh') {
       const u = await this.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(t.p.uid).first();
@@ -308,15 +321,15 @@ export class Yard {
       const t = this.byUid(m.to);
       if (t && (!p.ghost || t.p.role === 'admin')) this.send(t.ws, { t: 'rtc', from: p.uid, data: m.data });
     } else if (m.t === 'runStart') {
-      // the server's clock decides when recess ends, so pausing or editing the page doesn't buy extra time
-      const now = Date.now(), end = now + num(m.dur, 180, 200) * 1000;
+      // the server's clock decides when the school day ends, so pausing or editing the page doesn't buy extra time
+      const now = Date.now(), end = now + num(m.dur, 180, 400) * 1000;
       this.runs.set(p.uid, { end, done: false });
       this.send(ws, { t: 'run', now, end });
     } else if (m.t === 'score') {
       const run = this.runs.get(p.uid), now = Date.now();
-      if (!run || run.done) return this.send(ws, { t: 'scoreBad', reason: 'No recess on record for this score, so it wasn\'t saved.' });
-      if (now < run.end - 3000) return this.send(ws, { t: 'scoreBad', reason: 'Recess wasn\'t over yet, so the score wasn\'t saved.' });
-      if (now > run.end + 600000) return this.send(ws, { t: 'scoreBad', reason: 'That recess ended too long ago to save.' });
+      if (!run || run.done) return this.send(ws, { t: 'scoreBad', reason: 'No school day on record for this score, so it wasn\'t saved.' });
+      if (now < run.end - 3000) return this.send(ws, { t: 'scoreBad', reason: 'The school day wasn\'t over yet, so the score wasn\'t saved.' });
+      if (now > run.end + 600000) return this.send(ws, { t: 'scoreBad', reason: 'That school day ended too long ago to save.' });
       run.done = true;
       const aura = Math.round(num(m.aura, 0, 50000));
       const u = await this.env.DB.prepare('SELECT best FROM users WHERE id = ?').bind(p.uid).first();
