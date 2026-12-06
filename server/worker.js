@@ -226,7 +226,7 @@ export class Yard {
     if (g) { g.p.fx = { laser: false, fly: false }; this.from(g.p, { t: 'fx', id, ...g.p.fx }); }
     this.all({ t: 'god', id: null });
   }
-  pub(p) { return { id: p.uid, name: p.name, x: p.x, y: p.y, z: p.z, ry: p.ry, aura: p.aura, lvl: p.lvl, fx: p.fx }; }
+  pub(p) { return { id: p.uid, name: p.name, x: p.x, y: p.y, z: p.z, ry: p.ry, aura: p.aura, lvl: p.lvl, skin: p.skin, fx: p.fx }; }
   send(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
   // send to everyone except one socket; ghost-mode admins are only visible to other admins
   from(p, m, except) { for (const [ws, q] of this.players) if (ws !== except && (!p.ghost || q.role === 'admin')) this.send(ws, m); }
@@ -314,8 +314,8 @@ export class Yard {
         if (t) { Object.assign(t.p, { x: p.x, y: 3.6, z: p.z, ry: p.ry }); this.from(t.p, { t: 'pos', id: t.p.uid, x: p.x, y: 3.6, z: p.z, ry: p.ry, forced: true }); }
       }
     } else if (m.t === 'stats') {
-      p.aura = num(m.aura, -100000, 100000); p.lvl = num(m.lvl, 1, 10);
-      this.relay(ws, p, m, { t: 'stats', id: p.uid, aura: p.aura, lvl: p.lvl });
+      p.aura = num(m.aura, -100000, 100000); p.lvl = num(m.lvl, 1, 10); p.skin = String(m.skin || '').replace(/[^a-z]/g, '').slice(0, 12);
+      this.relay(ws, p, m, { t: 'stats', id: p.uid, aura: p.aura, lvl: p.lvl, skin: p.skin });
     } else if (m.t === 'rtc') {
       // pass connection setup messages between two players so they can talk directly
       const t = this.byUid(m.to);
