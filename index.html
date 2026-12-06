@@ -91,6 +91,30 @@
   .arow{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:2px 0}
   .arow span{flex:1;font-weight:bold}
   #aLog{font-size:12px;opacity:.75;min-height:16px;border-top:2px dashed #ccc;padding-top:6px}
+  /* skins, shop, battles */
+  .skins{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 14px}
+  .skin{font-family:var(--hand);font-size:13px;padding:8px 6px;border:2px solid var(--ink);border-radius:10px;background:#fff;cursor:pointer;text-align:center;line-height:1.3}
+  .skin .sw{display:block;width:34px;height:34px;margin:0 auto 4px;border:2px solid var(--ink);border-radius:8px}
+  .skin.on{background:var(--lime);box-shadow:3px 3px 0 var(--ink)}
+  .skin.locked{opacity:.55}
+  .skin b{display:block;font-size:14px}
+  #shop .card{max-width:640px;max-height:88vh;overflow:auto;text-align:left;transform:none}
+  #shop h2{font-family:var(--display);margin:4px 0 6px;font-size:22px}
+  .bank{font-family:var(--display);font-size:22px;background:var(--ink);color:var(--lime);display:inline-block;padding:4px 12px;border-radius:10px}
+  .item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;margin:6px 0;background:#fff}
+  .item .d{flex:1;font-size:14px} .item .d b{font-size:16px}
+  .item button,.skin button{font-family:var(--display);font-size:15px;padding:5px 12px;border:2px solid var(--ink);border-radius:8px;background:var(--lime);cursor:pointer}
+  .item button:disabled{background:#eee;cursor:not-allowed}
+  .item.have{background:#f3ffe0}
+  #battle{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);padding:18px 20px;display:none;text-align:center;z-index:20}
+  #battle h2{font-family:var(--display);font-size:30px;margin:0}
+  .bvs{display:flex;justify-content:space-between;font-family:var(--display);font-size:18px;margin:10px 0 4px}
+  .tug{height:22px;border:3px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--hot);position:relative}
+  .tug i{position:absolute;left:0;top:0;bottom:0;background:var(--lime);transition:width .3s}
+  .meter{height:40px;border:3px solid var(--ink);border-radius:12px;margin:16px 0 8px;position:relative;background:#fff;overflow:hidden}
+  .meter .zone{position:absolute;top:0;bottom:0;background:var(--lime)} .meter .perfect{position:absolute;top:0;bottom:0;background:var(--gold)}
+  .meter .needle{position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;background:var(--ink);border-radius:3px}
+  #bMsg{min-height:26px;font-size:17px}
 </style>
 </head>
 <body>
@@ -114,6 +138,7 @@
   <kbd>Drag</kbd> turn camera<br>
   <kbd>E</kbd> talk / doors / board / hoop<br>
   <kbd>F</kbd> lean · sit at desks &amp; tables<br>
+  <kbd>B</kbd> aura battle someone<br>
   <kbd>M</kbd> hold to mew<br>
   <kbd>1-4</kbd> pick a move
 </div>
@@ -169,19 +194,44 @@
     <div id="whoami"></div>
     <p>One school day to become a legend: <b>Math class</b> → <b>Recess</b> → <b>Lunch</b>. In class, grab a back-row desk and solve problems on the board (just don't get caught talking). At recess, own the yard. At lunch, try to earn a seat at the popular table. Lean on your locker, talk to people, and read the room: jocks, nerds, artsy kids, the popular crowd and teachers all want different energy. Mirrors, fountains, pull-ups, the lunch line and mewing level up your looks and multiply your aura. Rumor says there are shades on a bench somewhere.</p>
     <div class="dailyBox"></div>
+    <div style="font-family:var(--display);font-size:18px">Pick your fit</div>
+    <div class="skins" id="startSkins"></div>
     <button class="go" id="goBtn">WALK IN</button>
+    <div style="margin-top:12px"><button class="go sm alt" id="dormBtn">🛏 Go to your dorm</button></div>
   </div>
+</div>
+
+<div id="shop" class="overlay" style="display:none">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <h2 style="font-size:30px">💻 AURA SHOP</h2><span class="bank" id="bankAmt">0</span>
+    </div>
+    <p style="margin:2px 0 8px;font-size:14px">Every aura you earn at school goes into your bank when the day ends. Spend it here. Boosts last for your next school day.</p>
+    <h2>⚡ Power-ups for tomorrow</h2><div id="shopBoosts"></div>
+    <h2>🏋 Upgrades (forever)</h2><div id="shopPerm"></div>
+    <h2>👕 Skins</h2><div class="skins" id="shopSkins"></div>
+    <div style="text-align:center"><button class="go sm" id="shopClose">Close laptop</button></div>
+  </div>
+</div>
+
+<div id="battle" class="card">
+  <div class="sticker" id="bRound">Round 1 of 3</div>
+  <h2>⚔ AURA BATTLE</h2>
+  <div class="bvs"><span id="bYou">You 0</span><span id="bThem">Them 0</span></div>
+  <div class="tug"><i id="bTug" style="width:50%"></i></div>
+  <div class="meter"><div class="zone" id="bZone"></div><div class="perfect" id="bPerf"></div><div class="needle" id="bNeedle"></div></div>
+  <div id="bMsg">Press <kbd>Space</kbd> when the needle is in the green. Gold = perfect.</div>
 </div>
 
 <div id="end" class="overlay" style="display:none">
   <div class="card">
-    <div class="sticker">🔔 School's out</div>
+    <div class="sticker" id="endDay">🔔 School's out</div>
     <h1>FINAL<br><em id="endAura">0</em></h1>
     <div id="endRank"></div>
     <p id="endNote"></p>
     <div id="board"></div>
     <div class="dailyBox"></div>
-    <button class="go" id="againBtn">RUN IT BACK</button>
+    <button class="go" id="againBtn">🛏 GO TO YOUR DORM</button>
   </div>
 </div>
 
@@ -460,6 +510,34 @@ const ZONES = {
   hallway: [IX - 34, IX + 34, -4, 8], halls: [IX - 34, IX + 34, -4, 21], front: [IX - 28, IX - 8, -20.5, -18.5],
 };
 
+// ---------- dorm room ----------
+// where you go after school: computer = aura shop, bed = sleep to the next day
+const DX = -300;
+const DORM_BOUNDS = { minX: DX - 11.4, maxX: DX + 11.4, minZ: -8.4, maxZ: 8.4 };
+const isDorm = x => x < -150;
+{
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(24, 18), mat(0xb88b5e)); fl.rotation.x = -Math.PI / 2; fl.position.set(DX, 0, 0); fl.receiveShadow = true; scene.add(fl);
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32), mat(0x6a3fd9)); rug.rotation.x = -Math.PI / 2; rug.position.set(DX, 0.02, 1); scene.add(rug);
+  const wall = (w, d, x, z) => { box(w, 6, d, 0xcfe3f5, DX + x, 3, z); solid(DX + x, z, w, d); };
+  wall(24, 0.4, 0, -9); wall(0.4, 18, -12, 0); wall(0.4, 18, 12, 0); box(24, 1.2, 0.4, 0xcfe3f5, DX, 0.6, 9);
+  box(5, 3, 0.1, 0x9fd8ff, DX - 3, 3.4, -8.75); box(5.4, 0.25, 0.3, 0xffffff, DX - 3, 1.85, -8.7); // window
+  box(2.6, 3.2, 0.06, 0xff4f7b, DX + 3.5, 3.4, -8.77); box(2.6, 3.2, 0.06, 0x58c4ff, DX - 9.2, 3.2, -8.77); // posters
+  // bed
+  box(3.4, 0.9, 6, 0x8a5a33, DX - 9.6, 0.45, -5.4); box(3.2, 0.4, 5.8, 0x58c4ff, DX - 9.6, 1.1, -5.3); box(2.2, 0.35, 1.2, 0xffffff, DX - 9.6, 1.45, -7.6);
+  box(3.4, 1.8, 0.3, 0x8a5a33, DX - 9.6, 0.9, -8.4); solid(DX - 9.6, -5.4, 3.4, 6);
+  // desk + computer
+  box(5, 0.2, 2.2, 0xd8b98a, DX + 8.5, 1.4, -7.6); for (const x of [-2.3, 2.3]) box(0.2, 1.4, 2, 0x8a5a33, DX + 8.5 + x, 0.7, -7.6);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), new THREE.MeshBasicMaterial({ map: textTexture('AURA SHOP', { w: 512, h: 320, bg: '#1d1a2f', fg: '#c6ff3d', font: 'bold 96px Impact, sans-serif' }) }));
+  box(2.7, 1.8, 0.2, 0x222222, DX + 8.5, 2.6, -8.2); screen.position.set(DX + 8.5, 2.6, -8.08); scene.add(screen);
+  box(1.6, 0.08, 0.6, 0x333333, DX + 8.5, 1.55, -7.1); solid(DX + 8.5, -7.6, 5, 2.2);
+  box(1.1, 1, 1.1, 0x3f5fa8, DX + 8.5, 0.5, -5.6); // chair
+  // wardrobe + mini fridge
+  box(3, 4.6, 1.4, 0xf3e6c8, DX + 10.2, 2.3, 4); solid(DX + 10.2, 4, 3, 1.4);
+  box(1.4, 1.6, 1.4, 0xffffff, DX - 10.4, 0.8, 5); solid(DX - 10.4, 5, 1.4, 1.4);
+  const lamp = new THREE.PointLight(0xffe2b0, 30, 30); lamp.position.set(DX, 5, 0); scene.add(lamp);
+}
+const COMPUTER = new THREE.Vector3(DX + 8.5, 0, -5.4), BED = new THREE.Vector3(DX - 7.2, 0, -5.4);
+
 // clouds
 const clouds = [];
 for (let i = 0; i < 9; i++) {
@@ -482,7 +560,8 @@ function limb(w, h, c, x, yTop, parent) {
 function makePerson(o) {
   const g = new THREE.Group();
   const legL = limb(0.36, 0.9, o.pants, -0.2, 0.9, g), legR = limb(0.36, 0.9, o.pants, 0.2, 0.9, g);
-  box(0.9, 1.0, 0.5, o.shirt, 0, 1.4, 0, g);
+  const torso = box(0.9, 1.0, 0.5, o.shirt, 0, 1.4, 0, g);
+  torso.material = new THREE.MeshLambertMaterial({ color: o.shirt }); // own material so skins can recolor it
   const armL = limb(0.26, 0.9, o.shirt, -0.6, 1.88, g), armR = limb(0.26, 0.9, o.shirt, 0.6, 1.88, g);
   box(0.7, 0.7, 0.7, o.skin, 0, 2.25, 0, g);
   const hair = box(0.76, 0.24, 0.76, o.hair, 0, 2.66, 0, g);
@@ -490,8 +569,46 @@ function makePerson(o) {
   box(0.1, 0.1, 0.02, 0x1d1a2f, -0.15, 2.3, 0.36, g); box(0.1, 0.1, 0.02, 0x1d1a2f, 0.15, 2.3, 0.36, g);
   const shades = box(0.66, 0.16, 0.06, 0x111111, 0, 2.32, 0.38, g); shades.visible = !!o.shades;
   scene.add(g);
-  return { g, legL, legR, armL, armR, hair, shades, phase: Math.random() * 6 };
+  return { g, torso, legL, legR, armL, armR, hair, shades, phase: Math.random() * 6 };
 }
+// ---------- skins ----------
+// mult = aura multiplier, battle = bonus power in aura battles, speed = walk speed
+const SKINS = [
+  { id: 'fresh', name: 'Fresh Fit', shirt: 0x1d1a2f, pants: 0x3f5fa8, mult: 1, battle: 0, speed: 1, cost: 0 },
+  { id: 'hoodie', name: 'Grey Hoodie', shirt: 0x8a8f99, pants: 0x2b2b2b, mult: 1.05, battle: 1, speed: 1.05, cost: 300 },
+  { id: 'jersey', name: 'Varsity Jersey', shirt: 0xd62839, pants: 0xf4f4f4, acc: ['cap'], mult: 1.12, battle: 2, speed: 1.12, cost: 900 },
+  { id: 'drip', name: 'Designer Drip', shirt: 0xff8fc4, pants: 0x111111, acc: ['chain'], mult: 1.25, battle: 3, speed: 1, cost: 2500 },
+  { id: 'sigma', name: 'Sigma Suit', shirt: 0x16161c, pants: 0x16161c, acc: ['tie'], mult: 1.4, battle: 5, speed: 0.95, cost: 6000 },
+  { id: 'royal', name: 'Aura Royalty', shirt: 0xffc83d, pants: 0x6a3fd9, acc: ['crown', 'chain'], mult: 1.75, battle: 7, speed: 1.05, cost: 15000 },
+];
+const skinById = id => SKINS.find(s => s.id === id) || SKINS[0];
+function addOutfit(p) {
+  p.acc = {
+    cap: box(0.82, 0.18, 0.95, 0xd62839, 0, 2.84, 0.08, p.g),
+    chain: box(0.5, 0.08, 0.04, 0xffc83d, 0, 1.65, 0.27, p.g),
+    tie: box(0.14, 0.6, 0.04, 0xd62839, 0, 1.55, 0.27, p.g),
+    crown: box(0.62, 0.3, 0.62, 0xffc83d, 0, 3.0, 0, p.g),
+  };
+  Object.values(p.acc).forEach(a => a.visible = false);
+}
+function wearSkin(p, id) {
+  const s = skinById(id); p.skinId = s.id;
+  p.torso.material.color.set(s.shirt); p.armL.material.color.set(s.shirt); p.armR.material.color.set(s.shirt);
+  p.legL.material.color.set(s.pants); p.legR.material.color.set(s.pants);
+  for (const k in p.acc) p.acc[k].visible = !!(s.acc && s.acc.includes(k));
+}
+
+// ---------- save (bank, day, skins, upgrades) ----------
+// kept in this browser, one save per account
+const saveKey = () => 'auraSave:' + (NET.acct ? NET.acct.name.toLowerCase() : 'offline');
+let SAVE = null;
+function loadSave() {
+  try { SAVE = JSON.parse(localStorage.getItem(saveKey())); } catch { SAVE = null; }
+  SAVE = Object.assign({ bank: 0, day: 1, owned: ['fresh'], skin: 'fresh', gym: 0, next: {} }, SAVE || {});
+  return SAVE;
+}
+const store = () => localStorage.setItem(saveKey(), JSON.stringify(SAVE));
+loadSave();
 const LASER_LEN = 16;
 const laserMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.85 });
 function makeLasers(g) {
@@ -562,7 +679,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 
 // ---------- collision ----------
 function blocked(x, z, r = 0.5) {
-  const B = isInside(x) ? IN_BOUNDS : BOUNDS;
+  const B = isInside(x) ? IN_BOUNDS : isDorm(x) ? DORM_BOUNDS : BOUNDS;
   if (x < B.minX || x > B.maxX || z < B.minZ || z > B.maxZ) return true;
   return colliders.some(c => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
 }
@@ -576,6 +693,7 @@ function randomSpot(zone = 'yard') {
 const player = makePerson({ shirt: 0x1d1a2f, pants: 0x3f5fa8, skin: 0xe0ac69, hair: 0x111111 });
 player.jaw = box(0.7, 0.16, 0.5, 0xe0ac69, 0, 1.94, 0.05, player.g);
 player.lasers = makeLasers(player.g);
+addOutfit(player); wearSkin(player, SAVE.skin);
 const npcs = ROSTER.map(([name, type, shirt, pants, skin, hair, long]) => {
   const p = makePerson({ shirt, pants, skin, hair, long });
   p.g.add(label(`${name} · ${TYPES[type].name}`, TYPES[type].color));
@@ -671,7 +789,8 @@ function enterPeriod(i) {
 }
 let S;
 function reset() {
-  S = { aura: 0, time: DAY_LEN, mult: 1, running: false, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0, period: 0, sit: null, sitTick: 0, boardCd: 0,
+  if (S && S.battle) $('battle').style.display = 'none';
+  S = { aura: 0, time: DAY_LEN, mult: 1, running: false, dorm: false, battle: null, boost: {}, dialog: null, leaning: false, shot: null, shotCd: 0, leanTick: 0, period: 0, sit: null, sitTick: 0, boardCd: 0,
     best: NET.acct ? NET.acct.best : +(localStorage.getItem('auraBest') || 0), lastRank: 1, lvl: 1, lxp: 0, cds: {}, busy: null, mewTick: 0, dtTick: 0 };
   player.g.position.set(0, 0, 8); player.g.rotation.y = Math.PI; player.shades.visible = false;
   shadesPick.position.set(-18, 1.35, -16); shadesPick.visible = true;
@@ -719,7 +838,150 @@ function solveBoard() {
   } else gain(-45 - watchers * 10, player.g.position, watchers ? `WRONG ANSWER · ${watchers} saw it` : 'WRONG ANSWER');
 }
 let camYaw = 0, elapsed = 0;
-const auraMult = () => S.mult * (1 + 0.08 * (S.lvl - 1));
+const mySkin = () => skinById(SAVE.skin);
+const auraMult = () => S.mult * (1 + 0.08 * (S.lvl - 1)) * mySkin().mult * (1 + 0.04 * SAVE.gym) * (S.boost && S.boost.drink ? 1.25 : 1);
+
+// ---------- aura shop (dorm computer) ----------
+const BOOSTS = [
+  { id: 'drink', name: '⚡ Energy Drink', desc: 'x1.25 aura all day', cost: 400 },
+  { id: 'pass', name: '🎟 Hall Pass', desc: 'Hall monitors ignore you all day', cost: 350 },
+  { id: 'cologne', name: '🧴 Cologne', desc: 'Start the day with +150 aura', cost: 250 },
+  { id: 'serum', name: '🧪 Glow-up Serum', desc: 'Start the day at Looks Lv 3', cost: 500 },
+  { id: 'gloves', name: '🥊 Battle Gloves', desc: '+3 power in aura battles all day', cost: 300 },
+];
+const gymCost = () => 600 * (SAVE.gym + 1);
+function skinCard(s, shop) {
+  const own = SAVE.owned.includes(s.id), on = SAVE.skin === s.id;
+  const stats = `x${s.mult.toFixed(2)} aura · ⚔+${s.battle} · 👟${Math.round(s.speed * 100)}%`;
+  const act = on ? '✅ Wearing' : own ? (shop ? '<button>Wear</button>' : 'Tap to wear') : shop ? `<button ${SAVE.bank < s.cost ? 'disabled' : ''}>Buy ${s.cost}</button>` : `🔒 ${s.cost} · dorm shop`;
+  return `<div class="skin ${on ? 'on' : ''} ${own ? '' : 'locked'}" data-skin="${s.id}"><span class="sw" style="background:linear-gradient(#${s.shirt.toString(16).padStart(6, '0')} 60%,#${s.pants.toString(16).padStart(6, '0')} 60%)"></span><b>${s.name}</b>${stats}<br>${act}</div>`;
+}
+function pickSkin(id, shop) {
+  const s = skinById(id);
+  if (!SAVE.owned.includes(id)) {
+    if (!shop || SAVE.bank < s.cost) return;
+    SAVE.bank -= s.cost; SAVE.owned.push(id); flash(`👕 BOUGHT ${s.name.toUpperCase()}`);
+  }
+  SAVE.skin = id; store(); wearSkin(player, id); updateHud(); renderSkinPickers();
+}
+function renderSkinPickers() {
+  $('startSkins').innerHTML = SKINS.map(s => skinCard(s, false)).join('');
+  if ($('shop').style.display === 'flex') renderShop();
+}
+function renderShop() {
+  $('bankAmt').textContent = `🏦 ${SAVE.bank} aura`;
+  $('shopBoosts').innerHTML = BOOSTS.map(b => {
+    const have = SAVE.next[b.id];
+    return `<div class="item ${have ? 'have' : ''}"><div class="d"><b>${b.name}</b><br>${b.desc}</div>${have ? '✅ Ready for tomorrow' : `<button data-boost="${b.id}" ${SAVE.bank < b.cost ? 'disabled' : ''}>${b.cost}</button>`}</div>`;
+  }).join('');
+  $('shopPerm').innerHTML = `<div class="item"><div class="d"><b>🏋 Gym Membership · Lv ${SAVE.gym}/5</b><br>+4% aura per level, forever (now +${SAVE.gym * 4}%)</div>${SAVE.gym >= 5 ? '💪 Maxed' : `<button data-gym ${SAVE.bank < gymCost() ? 'disabled' : ''}>${gymCost()}</button>`}</div>`;
+  $('shopSkins').innerHTML = SKINS.map(s => skinCard(s, true)).join('');
+}
+function openShop() { $('shop').style.display = 'flex'; renderShop(); }
+$('shop').addEventListener('click', e => {
+  const b = e.target.closest('[data-boost]'), g = e.target.closest('[data-gym]'), s = e.target.closest('[data-skin]');
+  if (b) { const it = BOOSTS.find(x => x.id === b.dataset.boost); if (SAVE.bank >= it.cost && !SAVE.next[it.id]) { SAVE.bank -= it.cost; SAVE.next[it.id] = true; store(); flash(`${it.name.toUpperCase()} BOUGHT`); } }
+  if (g && SAVE.gym < 5 && SAVE.bank >= gymCost()) { SAVE.bank -= gymCost(); SAVE.gym++; store(); flash(`🏋 GYM LV ${SAVE.gym}`); }
+  if (s && e.target.tagName === 'BUTTON') pickSkin(s.dataset.skin, true);
+  renderShop(); updateHud();
+});
+$('startSkins').addEventListener('click', e => { const s = e.target.closest('[data-skin]'); if (s) pickSkin(s.dataset.skin, false); });
+$('shopClose').onclick = () => $('shop').style.display = 'none';
+
+// ---------- dorm ----------
+function enterDorm() {
+  S.running = false; S.dorm = true; closeBattle();
+  teleport(DX, 4, Math.PI, 0);
+  monitors.forEach(m => m.zoneRing.visible = false);
+  updateHud();
+}
+function sleepToNextDay() {
+  $('shop').style.display = 'none';
+  SAVE.day++; store();
+  startRun();
+  flash(`☀ DAY ${SAVE.day} · RISE AND GRIND`);
+}
+function dormInteract() {
+  const P = player.g.position;
+  if (P.distanceTo(COMPUTER) < 2.8) openShop();
+  else if (P.distanceTo(BED) < 3) sleepToNextDay();
+}
+function dormPrompt() {
+  const P = player.g.position;
+  if (P.distanceTo(COMPUTER) < 2.8) return `<kbd>E</kbd> use the computer · Aura Shop (bank: ${SAVE.bank})`;
+  if (P.distanceTo(BED) < 3) return `<kbd>E</kbd> sleep → start Day ${SAVE.day + 1}`;
+  return `🛏 Your dorm · Day ${SAVE.day} · computer = shop, bed = next day`;
+}
+
+// ---------- aura battles ----------
+// press Space when the needle is in the green; 3 rounds; crowds raise the stakes
+const BATTLE_DIFF = { jock: 1, nerd: 0.7, artsy: 0.85, popular: 1.2 };
+const battlePower = () => mySkin().battle + (S.boost && S.boost.gloves ? 3 : 0);
+function startBattle() {
+  if (!S.running || S.dialog || S.busy || S.battle || S.shot) return;
+  const n = nearestNpc();
+  if (!n) return pop('Get closer to someone to aura battle them', '#fff', player.g.position);
+  if (n.type === 'teacher') return pop('"I don\'t do aura battles, kiddo."', '#1f8a5a', n.g.position);
+  if (elapsed - (n.lastBattle || -999) < 45) return pop('"Rematch later. I\'m still recovering."', '#fff', n.g.position);
+  S.leaning = false; standUp();
+  const diff = BATTLE_DIFF[n.type] || 1, P = player.g.position;
+  n.g.rotation.y = Math.atan2(P.x - n.g.position.x, P.z - n.g.position.z);
+  player.g.rotation.y = Math.atan2(n.g.position.x - P.x, n.g.position.z - P.z);
+  S.battle = { n, diff, round: 0, you: 0, them: 0, x: 0, dir: 1, wait: 0, stake: Math.round(60 + diff * 60) };
+  pop(`"${pick(['You really want this smoke?', 'Bet. Let\'s see that aura.', 'Oh you\'re DONE.'])}"`, TYPES[n.type].color, n.g.position);
+  $('battle').style.display = 'block'; $('prompt').style.display = 'none';
+  $('bThem').textContent = `${n.name} 0`; $('bYou').textContent = 'You 0'; $('bTug').style.width = '50%';
+  battleRound();
+}
+function battleRound() {
+  const b = S.battle;
+  b.w = Math.max(0.09, 0.22 + battlePower() * 0.012 - b.round * 0.04);
+  b.c = b.w / 2 + Math.random() * (1 - b.w);
+  b.speed = 0.9 + b.round * 0.35 + b.diff * 0.3;
+  b.x = Math.random() < 0.5 ? 0 : 1; b.dir = b.x ? -1 : 1;
+  $('bZone').style.left = (b.c - b.w / 2) * 100 + '%'; $('bZone').style.width = b.w * 100 + '%';
+  $('bPerf').style.left = (b.c - b.w * 0.15) * 100 + '%'; $('bPerf').style.width = b.w * 30 + '%';
+  $('bRound').textContent = `Round ${b.round + 1} of 3 · stake ${b.stake}+`;
+  $('bMsg').innerHTML = 'Press <kbd>Space</kbd> when the needle is in the green. Gold = perfect.';
+}
+function battleHit() {
+  const b = S.battle; if (!b || b.wait > 0) return;
+  const off = Math.abs(b.x - b.c);
+  const q = off < b.w * 0.15 ? 3 : off < b.w / 2 ? 2 : off < b.w / 2 + 0.08 ? 1 : 0;
+  const you = q * (1 + battlePower() * 0.12 + S.lvl * 0.04), them = (0.9 + Math.random() * 1.8) * b.diff * (1 + b.round * 0.1);
+  b.you += you; b.them += them;
+  $('bYou').textContent = `You ${b.you.toFixed(1)}`; $('bThem').textContent = `${b.n.name} ${b.them.toFixed(1)}`;
+  $('bTug').style.width = (b.you / (b.you + b.them || 1) * 100) + '%';
+  $('bMsg').textContent = `${['Fumbled it 💀', 'Barely...', 'Clean.', 'PERFECT MOG 🔥'][q]} They hit back with ${them.toFixed(1)}.`;
+  pop(['💀', 'meh', 'CLEAN', 'MOG 🔥'][q], q >= 2 ? '#c6ff3d' : '#ff4f7b', player.g.position);
+  b.round++; b.wait = 1.2;
+}
+function finishBattle() {
+  const b = S.battle, n = b.n, w = audience(16), P = player.g.position, T = TYPES[n.type];
+  n.lastBattle = elapsed;
+  if (b.you > b.them) {
+    $('bMsg').innerHTML = `<b>🏆 YOU WON.</b> ${n.name} has been mogged.`;
+    pop(`"${pick(T.lo)}"`, T.color, n.g.position);
+    gain(b.stake + w * 15, P, `BATTLE WON${w ? ` · ${w} saw it` : ''}`);
+  } else {
+    $('bMsg').innerHTML = `<b>😵 YOU LOST.</b> ${n.name} out-aura'd you.`;
+    pop(`"${pick(T.hi)}"`, T.color, n.g.position);
+    gain(-(b.stake + w * 10), P, `BATTLE LOST${w ? ` · ${w} saw it` : ''}`);
+  }
+  b.done = true; b.wait = 1.8;
+}
+function closeBattle() { if (S) S.battle = null; $('battle').style.display = 'none'; }
+function tickBattle(dt) {
+  const b = S.battle; if (!b) return;
+  if (b.wait > 0) {
+    b.wait -= dt;
+    if (b.wait <= 0) { if (b.done) closeBattle(); else if (b.round >= 3) finishBattle(); else battleRound(); }
+    return;
+  }
+  b.x += b.dir * b.speed * dt;
+  if (b.x > 1) { b.x = 1; b.dir = -1; } if (b.x < 0) { b.x = 0; b.dir = 1; }
+  $('bNeedle').style.left = b.x * 100 + '%';
+}
 
 // ---------- HUD ----------
 function updateHud() {
@@ -738,12 +1000,17 @@ function updateHud() {
     $('lbar').firstElementChild.style.width = (S.lxp / lookNeed(S.lvl) * 100) + '%';
     $('lnext').textContent = `${Math.ceil(lookNeed(S.lvl) - S.lxp)} looks XP to Lv ${S.lvl + 1}`;
   } else { $('lbar').firstElementChild.style.width = '100%'; $('lnext').textContent = 'Maxxed. Mirrors fear you.'; }
-  $('mult').textContent = `x${auraMult().toFixed(2)} AURA GAIN${S.mult > 1 ? ' · 🕶' : ''}`;
-  const { i: pi, left } = periodNow(), nextP = PERIODS[pi + 1];
-  $('tLabel').textContent = `${PERIODS[pi].name} ends in`;
-  $('time').textContent = fmt(left);
-  $('time').style.color = left <= 10 ? '#ff4f7b' : '';
-  $('sched').textContent = `${nextP ? `Next: ${nextP.name}` : 'Last period'} · day ends in ${fmt(S.time)}`;
+  $('mult').textContent = `x${auraMult().toFixed(2)} AURA GAIN${S.mult > 1 ? ' · 🕶' : ''}${SAVE.skin !== 'fresh' ? ' · 👕' : ''}${S.boost && S.boost.drink ? ' · ⚡' : ''}`;
+  if (S.dorm) {
+    $('tLabel').textContent = `Day ${SAVE.day} done · Dorm`; $('time').textContent = '🛏'; $('time').style.color = '';
+    $('sched').textContent = `🏦 ${SAVE.bank} aura banked`;
+  } else {
+    const { i: pi, left } = periodNow(), nextP = PERIODS[pi + 1];
+    $('tLabel').textContent = `Day ${SAVE.day} · ${PERIODS[pi].name} ends in`;
+    $('time').textContent = fmt(left);
+    $('time').style.color = left <= 10 ? '#ff4f7b' : '';
+    $('sched').textContent = `${nextP ? `Next: ${nextP.name}` : 'Last period'} · day ends in ${fmt(S.time)}`;
+  }
   if (i > S.lastRank) flash(`RANK UP: ${r[1].toUpperCase()}`);
   S.lastRank = i;
   setMyLabel();
@@ -832,7 +1099,8 @@ const nearHoop = () => Math.hypot(player.g.position.x - HOOP.x, player.g.positio
 const nearWall = () => player.g.position.z < -19.6 && Math.abs(player.g.position.x) < 29 && Math.abs(player.g.position.x) > 3;
 
 function interact() {
-  if (!S.running || S.dialog || S.busy) return;
+  if (S.dorm) return $('shop').style.display === 'flex' ? null : dormInteract();
+  if (!S.running || S.dialog || S.busy || S.battle) return;
   const n = nearestNpc();
   if (n) {
     if (keys.m) return pop('*mmhm* (you\'re mewing, can\'t talk)', '#fff', player.g.position);
@@ -876,7 +1144,7 @@ function shoot() {
   player.g.rotation.y = Math.atan2(HOOP.x - from.x, HOOP.z - from.z);
 }
 function toggleLean() {
-  if (!S.running || S.dialog || S.busy) return;
+  if (!S.running || S.dialog || S.busy || S.battle) return;
   if (S.sit) return standUp();
   if (S.leaning) { S.leaning = false; return; }
   const seat = nearSeat();
@@ -891,6 +1159,9 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target.matches && e.target.matches('input,textarea,select')) return;
   const k = e.key.toLowerCase(); keys[k] = true;
+  if (k === ' ' && S.battle) { e.preventDefault(); battleHit(); return; }
+  if (k === 'escape' && $('shop').style.display === 'flex') { $('shop').style.display = 'none'; return; }
+  if (k === 'b') startBattle();
   if (k === 'e') interact();
   if (k === 'f') toggleLean();
   if (k === '`' && NET.role === 'admin') { const a = $('admin'); a.style.display = a.style.display === 'block' ? 'none' : 'block'; refreshAdmin(); }
@@ -919,22 +1190,25 @@ function tick() {
   elapsed += dt;
   const P = player.g.position;
 
-  if (S.running) {
-    S.time = (S.endAt - Date.now()) / 1000; // real clock, keeps running while the tab is in the background
-    if (S.time <= 0) end();
-    else { const { i } = periodNow(); if (i !== S.period) enterPeriod(i); }
-    S.shotCd -= dt; S.boardCd -= dt;
+  if (S.running || S.dorm) {
+    if (S.running) {
+      S.time = (S.endAt - Date.now()) / 1000; // real clock, keeps running while the tab is in the background
+      if (S.time <= 0) end();
+      else { const { i } = periodNow(); if (i !== S.period) enterPeriod(i); }
+      S.shotCd -= dt; S.boardCd -= dt;
+      tickBattle(dt);
+    }
 
     let f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
     let r = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
-    if (S.dialog || S.shot || S.busy || NET.carried) f = r = 0;
+    if (S.dialog || S.shot || S.busy || S.battle || NET.carried || $('shop').style.display === 'flex') f = r = 0;
     const moving = f || r;
     movingNow = !!moving;
     if (moving && S.leaning) S.leaning = false;
     if (moving && S.sit) standUp();
     const mewing = keys.m && !S.dialog && !S.busy;
     if (moving) {
-      const sp = (keys.shift ? 11 : 7) * (mewing ? 0.5 : 1) * dt, l = Math.hypot(f, r);
+      const sp = (keys.shift ? 11 : 7) * (mewing ? 0.5 : 1) * mySkin().speed * dt, l = Math.hypot(f, r);
       const dx = (-Math.sin(camYaw) * f + Math.cos(camYaw) * r) / l * sp;
       const dz = (-Math.cos(camYaw) * f - Math.sin(camYaw) * r) / l * sp;
       if (!blocked(P.x + dx, P.z)) P.x += dx;
@@ -1023,8 +1297,8 @@ function tick() {
     }
 
     // hall monitors: out of the classroom during class = lose 75% of your aura (ghost mode hides you)
-    if (PERIODS[S.period].id === 'class') {
-      const myRoom = roomOf(P), out = myRoom !== 'classroom', hidden = NET.role === 'admin' && $('aGhost').checked;
+    if (S.running && PERIODS[S.period].id === 'class') {
+      const myRoom = roomOf(P), out = myRoom !== 'classroom', hidden = (NET.role === 'admin' && $('aGhost').checked) || S.boost.pass;
       monitors.forEach(m => {
         m.zoneRing.position.set(m.g.position.x, 0.05, m.g.position.z);
         const sees = out && !hidden && roomOf(m.g.position) === myRoom && m.g.position.distanceTo(P) < MONITOR_R;
@@ -1069,11 +1343,12 @@ function tick() {
     }
 
     let msg = '';
-    if (!S.dialog) {
+    if (!S.dialog && !S.battle) {
       const n = nearestNpc(), st = nearStation(), door = !n && !st && nearDoor(), seat = !S.sit && nearSeat();
-      if (S.busy) msg = 'Looksmaxxing in progress...';
+      if (S.dorm) msg = $('shop').style.display === 'flex' ? '' : dormPrompt();
+      else if (S.busy) msg = 'Looksmaxxing in progress...';
       else if (mewing) msg = 'Mewing 🤫 · looks XP every 2s · walking slower';
-      else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}`;
+      else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}${n.type !== 'teacher' && elapsed - (n.lastBattle || -999) >= 45 ? ' · <kbd>B</kbd> aura battle' : ''}`;
       else if (S.sit) msg = `Sitting${S.sit.popular ? ' at the popular table' : S.sit.back ? ' in the back row' : ''}. Farming aura from anyone watching. <kbd>F</kbd> or move to stand up.`;
       else if (st) msg = stationReady(st) ? `<kbd>E</kbd> ${st.label} (+${st.xp} looks XP)` : `${st.label} · ready in ${Math.ceil(S.cds[st.id] - elapsed)}s`;
       else if (door) msg = `<kbd>E</kbd> ${door.label}`;
@@ -1083,7 +1358,7 @@ function tick() {
       else if (S.leaning) msg = 'Leaning. Farming aura from anyone watching. Move to stop.';
       else if (nearWall()) msg = '<kbd>F</kbd> lean on the wall coolly';
       else if (nearLocker()) msg = '<kbd>F</kbd> lean on your locker';
-      if (!msg && PERIODS[S.period].id === 'class' && roomOf(P) !== 'classroom') msg = '🚨 You\'re skipping class! Stay out of the hall monitors\' circles or lose 75% of your aura';
+      if (!msg && !S.dorm && PERIODS[S.period].id === 'class' && roomOf(P) !== 'classroom') msg = S.boost.pass ? '🎟 Hall pass active: the monitors can\'t touch you today' : '🚨 You\'re skipping class! Stay out of the hall monitors\' circles or lose 75% of your aura';
     }
     $('prompt').innerHTML = msg; $('prompt').style.display = msg ? 'block' : 'none';
   }
@@ -1100,7 +1375,7 @@ function tick() {
       n.legL.rotation.x = n.legR.rotation.x = -1.45; n.armL.rotation.x = n.armR.rotation.x = -0.5;
       return;
     }
-    if (S.dialog !== n) {
+    if (S.dialog !== n && !(S.battle && S.battle.n === n)) {
       if (n.wait > 0) n.wait -= dt;
       else {
         const to = n.target.clone().sub(pos); to.y = 0; const d = to.length();
@@ -1139,10 +1414,10 @@ function tick() {
       // only players we can't reach directly go through Cloudflare (plus the admin while carrying someone)
       if (relay.length || NET.carrying) send({ ...m, to: relay });
     }
-    const st = `${Math.round(S.aura)}|${S.lvl}`;
+    const st = `${Math.round(S.aura)}|${S.lvl}|${player.skinId}`;
     if (NET.statT > 1 && (st !== NET.lastStats || NET.statT > 4)) {
       NET.statT = 0; NET.lastStats = st;
-      const m = { t: 'stats', aura: Math.round(S.aura), lvl: S.lvl };
+      const m = { t: 'stats', aura: Math.round(S.aura), lvl: S.lvl, skin: player.skinId };
       toPeers(m); if (relay.length) send({ ...m, to: relay });
     }
     // retry direct links that never connected
@@ -1163,11 +1438,12 @@ function tick() {
   hand.rotation.z = -elapsed * 0.5;
 
   const cz = Math.max(1, player.g.scale.y * 0.75); // pull the camera back for giants
-  const inside = isInside(P.x), dist = (inside ? 10 : 14) * cz;
+  const dorm = isDorm(P.x), inside = isInside(P.x) || dorm, dist = (dorm ? 9 : inside ? 10 : 14) * cz;
   const want = new THREE.Vector3(P.x + Math.sin(camYaw) * dist, (inside ? 8 : 9) * cz + P.y, P.z + Math.cos(camYaw) * dist);
-  if (inside) { want.x = Math.max(IN_BOUNDS.minX, Math.min(IN_BOUNDS.maxX, want.x)); want.z = Math.max(-21, Math.min(21, want.z)); }
-  // warm indoor sky vs blue outdoor sky
-  const sky = inside ? 0xf6e7c8 : 0xbfe6ff;
+  if (isInside(P.x)) { want.x = Math.max(IN_BOUNDS.minX, Math.min(IN_BOUNDS.maxX, want.x)); want.z = Math.max(-21, Math.min(21, want.z)); }
+  if (dorm) { want.x = Math.max(DX - 11, Math.min(DX + 11, want.x)); want.z = Math.max(-8, Math.min(14, want.z)); }
+  // warm indoor sky vs blue outdoor sky (dusk in the dorm)
+  const sky = dorm ? 0x2b2350 : inside ? 0xf6e7c8 : 0xbfe6ff;
   if (scene.background.getHex() !== sky) { scene.background.set(sky); scene.fog.color.set(sky); }
   if (S.snapCam || camPos.distanceTo(want) > 60) { camPos.copy(want); S.snapCam = false; }
   camPos.lerp(want, 1 - Math.pow(0.001, dt));
@@ -1187,6 +1463,7 @@ function tick() {
 }
 
 function end() {
+  closeBattle();
   S.running = false; S.time = 0; S.busy = null; standUp(true); S.leaning = false; player.g.position.y = 0; closeDialog(); $('prompt').style.display = 'none';
   monitors.forEach(m => m.zoneRing.visible = false);
   const { r } = rankOf(S.aura);
@@ -1199,7 +1476,11 @@ function end() {
   }
   $('endAura').textContent = Math.round(S.aura);
   $('endRank').textContent = `${r[1]} · Looks Lv ${S.lvl}`;
-  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this school day for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Face card: ${LOOKS[S.lvl - 1]}. Best run: ${best}.`;
+  // the day's aura goes into the bank for the dorm shop
+  const earned = Math.max(0, Math.round(S.aura));
+  SAVE.bank += earned; store();
+  $('endDay').textContent = `🔔 School's out · Day ${SAVE.day}`;
+  $('endNote').textContent = (S.aura >= 3000 ? 'They\'ll be talking about this school day for years. ' : S.aura >= 1000 ? 'People are going to remember your name. ' : S.aura < 0 ? 'Tough day. Nobody saw anything. Probably. ' : 'Solid effort. Tomorrow you farm harder. ') + `Face card: ${LOOKS[S.lvl - 1]}. Best day: ${best}. +${earned} aura banked (bank: ${SAVE.bank}). Head to your dorm to spend it.`;
   $('end').style.display = 'flex';
   renderDaily();
 }
@@ -1270,7 +1551,7 @@ function hashColor(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt
 function addRemote(p) {
   if (NET.remotes.has(p.id)) return;
   const r = makePerson({ shirt: hashColor(p.name), pants: 0x2b2b44, skin: 0xe0ac69, hair: hashColor(p.name + '#') });
-  r.lasers = makeLasers(r.g); applyFx(r, p.fx || {});
+  r.lasers = makeLasers(r.g); applyFx(r, p.fx || {}); addOutfit(r); if (p.skin) wearSkin(r, p.skin);
   Object.assign(r, { id: p.id, name: p.name, tx: p.x, ty: p.y || 0, tz: p.z, ry: p.ry || 0, anim: 0, tag: null });
   r.g.position.set(p.x, p.y || 0, p.z);
   setRemoteLabel(r, p.aura || 0);
@@ -1310,7 +1591,7 @@ async function onRtc(from, data) {
 function onPeer(id, m) {
   const r = NET.remotes.get(id); if (!r) return;
   if (m.t === 'pos') { Object.assign(r, { tx: m.x, ty: Math.max(0, Math.min(30, +m.y || 0)), tz: m.z, ry: m.ry, anim: m.anim }); aimRemote(r, m.la); }
-  if (m.t === 'stats') setRemoteLabel(r, m.aura);
+  if (m.t === 'stats') { setRemoteLabel(r, m.aura); if (m.skin && m.skin !== r.skinId) wearSkin(r, m.skin); }
 }
 function setRemoteLabel(r, aura) {
   const { r: rk } = rankOf(aura), text = `${r.name}\n${rk[1]} · ${Math.round(aura)}`;
@@ -1379,7 +1660,7 @@ function onNet(m) {
     if (m.id === NET.id) { if (m.forced) player.g.position.set(m.x, m.y, m.z); return; }
     const r = NET.remotes.get(m.id); if (r) { Object.assign(r, { tx: m.x, ty: m.y || 0, tz: m.z, ry: m.ry, anim: m.anim }); aimRemote(r, m.la); }
   }
-  if (m.t === 'stats') { const r = NET.remotes.get(m.id); if (r) setRemoteLabel(r, m.aura); }
+  if (m.t === 'stats') { const r = NET.remotes.get(m.id); if (r) { setRemoteLabel(r, m.aura); if (m.skin && m.skin !== r.skinId) wearSkin(r, m.skin); } }
   if (m.t === 'scale') { if (m.id === '*') NET.scales = { '*': { w: m.w, h: m.h } }; else NET.scales[m.id] = { w: m.w, h: m.h }; applyScales(); }
   if (m.t === 'announce') announce(m.text);
   if (m.t === 'gift') { if (S.running) applyGift(m); else NET.gifts.push(m); }
@@ -1515,6 +1796,7 @@ async function afterLogin() {
   $('whoami').innerHTML = `Logged in as <b>${esc(NET.acct.name)}</b> · <a href="#" id="logout">log out</a>`;
   $('logout').onclick = e => { e.preventDefault(); localStorage.removeItem('auraToken'); location.reload(); };
   $('login').style.display = 'none'; $('start').style.display = 'flex';
+  showStartSave();
   renderDaily();
 }
 async function doAuth(kind) {
@@ -1529,7 +1811,7 @@ async function doAuth(kind) {
 $('loginBtn').onclick = () => doAuth('login');
 $('signupBtn').onclick = () => doAuth('register');
 $('lp').addEventListener('keydown', e => { if (e.key === 'Enter') doAuth('login'); });
-$('offlineBtn').onclick = () => { $('login').style.display = 'none'; $('start').style.display = 'flex'; $('whoami').textContent = 'Playing offline'; };
+$('offlineBtn').onclick = () => { $('login').style.display = 'none'; $('start').style.display = 'flex'; $('whoami').textContent = 'Playing offline'; showStartSave(); };
 async function boot() {
   if (!SERVER) {
     $('loginNote').innerHTML = 'Online play isn\'t switched on yet. Once the Cloudflare server is set up, log in here to join the live yard.';
@@ -1547,11 +1829,25 @@ function startRun() {
   S.endAt = Date.now() + dur * 1000; S.time = dur; S.runOk = false;
   send({ t: 'runStart', dur });
   enterPeriod(0);
+  // use up the power-ups bought in the dorm last night
+  S.boost = SAVE.next || {}; SAVE.next = {}; store();
+  if (S.boost.cologne) { S.aura += 150; pop('+150 AURA · cologne', '#c6ff3d', player.g.position); }
+  if (S.boost.serum) { S.lvl = Math.max(S.lvl, 3); applyLooks(); }
+  const used = BOOSTS.filter(b => S.boost[b.id]).map(b => b.name);
+  if (used.length) setTimeout(() => S.running && flash(used.join(' · ')), 1800);
   clk.getDelta(); updateHud();
 }
 $('goBtn').onclick = () => { $('start').style.display = 'none'; startRun(); };
-$('againBtn').onclick = () => { $('end').style.display = 'none'; startRun(); };
+$('dormBtn').onclick = () => { $('start').style.display = 'none'; enterDorm(); };
+$('againBtn').onclick = () => { $('end').style.display = 'none'; enterDorm(); };
+// load this account's save onto the start screen
+function showStartSave() {
+  loadSave(); wearSkin(player, SAVE.skin); renderSkinPickers(); updateHud();
+  $('start').querySelector('.sticker').textContent = `Day ${SAVE.day} · 6-minute school day · 🏦 ${SAVE.bank} aura banked`;
+  $('goBtn').textContent = `WALK IN · DAY ${SAVE.day}`;
+}
 reset();
+renderSkinPickers();
 renderDaily();
 tick();
 boot();
