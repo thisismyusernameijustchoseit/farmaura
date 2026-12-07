@@ -94,13 +94,15 @@ async function register(req, env) {
 async function ensureColumns(env) {
   for (const q of ["ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 1',
     'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)',
-    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE]) {
+    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE, PW_ALTER]) {
     try { await env.DB.prepare(q).run(); } catch {}
   }
 }
-const PW_TABLE = 'CREATE TABLE IF NOT EXISTS pw_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, username TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL)';
+const PW_TABLE = 'CREATE TABLE IF NOT EXISTS pw_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, username TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, password TEXT NOT NULL DEFAULT \'\')';
+// for tables made before passwords were shown to admins
+const PW_ALTER = "ALTER TABLE pw_requests ADD COLUMN password TEXT NOT NULL DEFAULT ''";
 // a player who forgot their password asks for a new one; an admin has to approve it.
-// the new password is hashed straight away, so admins never see it either
+// the new password is shown to admins in the dashboard, and deleted once the request is handled
 async function pwRequest(req, env) {
   const { username = '', password = '', note = '' } = await req.json().catch(() => ({}));
   if (String(password).length < 6 || String(password).length > 64) return json({ error: 'New password must be 6-64 characters' }, 400);
@@ -109,10 +111,10 @@ async function pwRequest(req, env) {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await hashPw(String(password), salt);
   const save = async () => {
     await env.DB.prepare('DELETE FROM pw_requests WHERE user_id = ?').bind(u.id).run(); // only the latest request counts
-    await env.DB.prepare('INSERT INTO pw_requests (user_id, username, pass_hash, salt, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(u.id, u.username, hash, salt, String(note).slice(0, 200), Date.now()).run();
+    await env.DB.prepare('INSERT INTO pw_requests (user_id, username, pass_hash, salt, note, created_at, password) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(u.id, u.username, hash, salt, String(note).slice(0, 200), Date.now(), String(password)).run();
   };
-  try { await save(); } catch { await env.DB.prepare(PW_TABLE).run(); await save(); }
+  try { await save(); } catch { await env.DB.prepare(PW_TABLE).run(); await env.DB.prepare(PW_ALTER).run().catch(() => {}); await save(); }
   return json({ ok: true, message: 'Request sent! Once an admin approves it, log in with your new password.' });
 }
 async function login(req, env) {
@@ -142,7 +144,10 @@ async function adminApi(req, env, u, route) {
   if (route === 'overview') {
     const { results } = await env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 1000').all();
     let pwRequests = [];
-    if (can('passwords')) try { pwRequests = (await env.DB.prepare('SELECT id, username, note, created_at FROM pw_requests ORDER BY created_at DESC LIMIT 200').all()).results; } catch {}
+    if (can('passwords')) {
+      const q = () => env.DB.prepare('SELECT id, username, note, created_at, password FROM pw_requests ORDER BY created_at DESC LIMIT 200').all();
+      try { pwRequests = (await q()).results; } catch { await ensureColumns(env); try { pwRequests = (await q()).results; } catch {} }
+    }
     return json({
       me: { name: u.username, owner, perms: mine }, perms: PERMS, pwRequests,
       requireApproval: await getSetting(env, 'require_approval') === '1',
