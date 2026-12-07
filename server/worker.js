@@ -94,9 +94,26 @@ async function register(req, env) {
 async function ensureColumns(env) {
   for (const q of ["ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 1',
     'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)',
-    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0']) {
+    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE]) {
     try { await env.DB.prepare(q).run(); } catch {}
   }
+}
+const PW_TABLE = 'CREATE TABLE IF NOT EXISTS pw_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, username TEXT NOT NULL, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, note TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL)';
+// a player who forgot their password asks for a new one; an admin has to approve it.
+// the new password is hashed straight away, so admins never see it either
+async function pwRequest(req, env) {
+  const { username = '', password = '', note = '' } = await req.json().catch(() => ({}));
+  if (String(password).length < 6 || String(password).length > 64) return json({ error: 'New password must be 6-64 characters' }, 400);
+  const u = await env.DB.prepare('SELECT id, username FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
+  if (!u) return json({ error: 'No account with that username' }, 404);
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await hashPw(String(password), salt);
+  const save = async () => {
+    await env.DB.prepare('DELETE FROM pw_requests WHERE user_id = ?').bind(u.id).run(); // only the latest request counts
+    await env.DB.prepare('INSERT INTO pw_requests (user_id, username, pass_hash, salt, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(u.id, u.username, hash, salt, String(note).slice(0, 200), Date.now()).run();
+  };
+  try { await save(); } catch { await env.DB.prepare(PW_TABLE).run(); await save(); }
+  return json({ ok: true, message: 'Request sent! Once an admin approves it, log in with your new password.' });
 }
 async function login(req, env) {
   const { username = '', password = '' } = await req.json().catch(() => ({}));
@@ -124,8 +141,10 @@ async function adminApi(req, env, u, route) {
   const yard = (op, extra = {}) => env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op, name, ...extra }) }).catch(() => {});
   if (route === 'overview') {
     const { results } = await env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 1000').all();
+    let pwRequests = [];
+    if (can('passwords')) try { pwRequests = (await env.DB.prepare('SELECT id, username, note, created_at FROM pw_requests ORDER BY created_at DESC LIMIT 200').all()).results; } catch {}
     return json({
-      me: { name: u.username, owner, perms: mine }, perms: PERMS,
+      me: { name: u.username, owner, perms: mine }, perms: PERMS, pwRequests,
       requireApproval: await getSetting(env, 'require_approval') === '1',
       users: results.map(r => ({ username: r.username, owner: isAdminName(env, r.username), perms: permsOf(env, r), banned: activeBan(r), banReason: r.ban_reason || '', banUntil: activeBan(r) ? r.ban_until || 0 : 0, pending: r.approved === 0, best: r.best, created: r.created_at })),
     });
@@ -134,6 +153,19 @@ async function adminApi(req, env, u, route) {
     if (!can('approve')) return json({ error: 'You need the "Approve sign-ups" permission' }, 403);
     await ensureColumns(env);
     await setSetting(env, 'require_approval', body.requireApproval ? '1' : '0');
+    return json({ ok: true });
+  }
+  if (route === 'pwrequest') {
+    if (!can('passwords')) return json({ error: 'You need the "Change passwords" permission' }, 403);
+    const pr = await env.DB.prepare('SELECT * FROM pw_requests WHERE id = ?').bind(Number(body.id) || 0).first();
+    if (!pr) return json({ error: 'That request is gone (already handled?)' }, 404);
+    await env.DB.prepare('DELETE FROM pw_requests WHERE id = ?').bind(pr.id).run();
+    if (!body.approve) return json({ ok: true });
+    const tu = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(pr.user_id).first();
+    if (!tu) return json({ error: 'That account no longer exists' }, 404);
+    if ((isAdminName(env, tu.username) || permsOf(env, tu).length) && !owner) return json({ error: 'Only the owner can approve an admin\'s password change' }, 403);
+    await env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(pr.pass_hash, pr.salt, tu.id).run();
+    await env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op: 'kick', name: tu.username.toLowerCase(), msg: 'Your password change was approved. Log in with your new password.' }) }).catch(() => {});
     return json({ ok: true });
   }
   const t = name && await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(name).first();
@@ -196,6 +228,7 @@ export default {
       if (pathname === '/ws') return env.YARD.get(env.YARD.idFromName('main')).fetch(req);
       if (pathname === '/api/register' && req.method === 'POST') return await register(req, env);
       if (pathname === '/api/login' && req.method === 'POST') return await login(req, env);
+      if (pathname === '/api/pwrequest' && req.method === 'POST') return await pwRequest(req, env);
       if (pathname === '/api/me') return await withUser(req, env, u => json({ name: u.username, role: permsOf(env, u).length ? 'admin' : 'player', perms: permsOf(env, u), best: u.best, daily: dailyInfo(u) }));
       if (pathname.startsWith('/api/admin/')) return await withUser(req, env, u => adminApi(req, env, u, pathname.slice(11)));
       // scores are saved through the live yard connection, which checks the recess timer
