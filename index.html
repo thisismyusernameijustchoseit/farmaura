@@ -163,7 +163,7 @@
     Length <select id="aBanFor"><option value="0">Permanent ban</option><option value="5">Timeout: 5 min</option><option value="15">Timeout: 15 min</option><option value="60">Timeout: 1 hour</option><option value="1440">Timeout: 1 day</option><option value="10080">Timeout: 1 week</option></select>
     <div class="dim">The Ban / Timeout buttons below use this reason and length. Timeouts lift themselves.</div></div>
   <div class="asec"><b>Players online</b><div id="aList"></div><div class="dim" data-perm="pickup">Tip: press G next to someone to pick them up or drop them.</div></div>
-  <div class="asec" data-perm="ban reset give"><b>By username (works offline too)</b><input id="aName" placeholder="username"><br><button data-a="ban" data-perm="ban" class="banBtn">Ban</button><button data-a="unban" data-perm="ban">Unban</button><button data-a="reset" data-perm="reset">Reset score</button><button data-a="give" data-perm="give">Gift</button></div>
+  <div class="asec" data-perm="ban reset give passwords"><b>By username (works offline too)</b><input id="aName" placeholder="username"><br><button data-a="ban" data-perm="ban" class="banBtn">Ban</button><button data-a="unban" data-perm="ban">Unban</button><button data-a="reset" data-perm="reset">Reset score</button><button data-a="give" data-perm="give">Gift</button><button data-a="setpw" data-perm="passwords">🔑 Set password</button></div>
   <div class="asec" data-perm="reset ghost"><button data-a="resetAll" data-perm="reset">Reset ALL scores</button> <label data-perm="ghost"><input type="checkbox" id="aGhost"> Ghost mode (invisible)</label></div>
   <div id="aLog"></div>
 </div>
@@ -177,6 +177,16 @@
     <input id="lp" type="password" placeholder="password" maxlength="64" autocomplete="current-password">
     <div class="row"><button class="go sm" id="loginBtn">LOG IN</button><button class="go sm alt" id="signupBtn">SIGN UP</button></div>
     <div id="loginErr"></div>
+    <button class="link" id="forgotBtn">forgot your password?</button>
+    <div id="forgot" style="display:none;margin-top:8px;padding-top:10px;border-top:2px dashed #ccc">
+      <b>Ask an admin to change your password</b>
+      <input id="fu" placeholder="your username" maxlength="16">
+      <input id="fp" type="password" placeholder="new password you want" maxlength="64" autocomplete="new-password">
+      <input id="fp2" type="password" placeholder="type it again" maxlength="64" autocomplete="new-password">
+      <input id="fnote" placeholder="note for the admin, e.g. who you are" maxlength="200">
+      <div class="row"><button class="go sm" id="forgotSend">SEND REQUEST</button></div>
+      <div id="forgotMsg" style="min-height:20px;margin-top:8px;font-size:14px"></div>
+    </div>
     <button class="link" id="offlineBtn">play offline instead</button>
   </div>
 </div>
@@ -1769,6 +1779,10 @@ $('admin').addEventListener('click', e => {
     if (confirm(`${mins ? `Time out ${n} for ${len}` : `Permanently ban ${n}`}${reason ? `\nReason: ${reason}` : ''}?`)) adm('ban', { name: n, reason, mins });
   }
   if (a === 'unban' && n) adm('unban', { name: n });
+  if (a === 'setpw' && n) {
+    const pw = prompt(`New password for ${n} (6-64 characters):`);
+    if (pw) api('/api/admin/password', { username: n, password: pw }).then(() => $('aLog').textContent = `${n}'s password is now: ${pw}`, e => $('aLog').textContent = e.message);
+  }
   if (a === 'laser' || a === 'fly') setFx(a);
   if (a === 'god') { const t = $('aTarget').value; if (t === '*') $('aLog').textContent = 'Pick one person in "Who" first.'; else adm('god', { name: t }); }
   if (a === 'ungod') adm('ungod');
@@ -1811,6 +1825,15 @@ async function doAuth(kind) {
 $('loginBtn').onclick = () => doAuth('login');
 $('signupBtn').onclick = () => doAuth('register');
 $('lp').addEventListener('keydown', e => { if (e.key === 'Enter') doAuth('login'); });
+$('forgotBtn').onclick = () => { const f = $('forgot'); f.style.display = f.style.display === 'none' ? 'block' : 'none'; if (!$('fu').value) $('fu').value = $('lu').value.trim(); };
+$('forgotSend').onclick = async () => {
+  const msg = $('forgotMsg'), pw = $('fp').value; msg.style.color = '#ff4f7b';
+  if (pw !== $('fp2').value) return msg.textContent = 'The two passwords don\'t match.';
+  try {
+    const j = await api('/api/pwrequest', { username: $('fu').value.trim(), password: pw, note: $('fnote').value.trim() });
+    msg.style.color = '#1f8a5a'; msg.textContent = j.message; $('fp').value = $('fp2').value = '';
+  } catch (e) { msg.textContent = e.message; }
+};
 $('offlineBtn').onclick = () => { $('login').style.display = 'none'; $('start').style.display = 'flex'; $('whoami').textContent = 'Playing offline'; showStartSave(); };
 async function boot() {
   if (!SERVER) {
