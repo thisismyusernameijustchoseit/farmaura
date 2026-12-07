@@ -126,6 +126,12 @@
           <p class="sub">Approve to let them play. Reject deletes the account.</p>
           <div id="pending"></div>
         </section>
+
+        <section class="card" id="pwCard">
+          <h2>Password requests <span id="pwCount"></span></h2>
+          <p class="sub">Players who forgot their password. Approve to switch them to the new password they chose (you never see it). Check the note so you know it's really them.</p>
+          <div id="pwReqs"></div>
+        </section>
       </div>
 
       <section class="card">
@@ -163,11 +169,14 @@ const PERM_INFO = {
   ghost: ['👻 Ghost mode', 'Turn invisible to normal players'],
   approve: ['✅ Approve sign-ups', 'Approve new accounts and flip the approval switch'],
   delete: ['🗑 Delete accounts', 'Permanently remove accounts'],
+  passwords: ['🔑 Change passwords', 'Set a new password for an account'],
   admins: ['🛡 Manage admins', 'Use this dashboard to change other admins\' permissions'],
 };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let token = localStorage.getItem('auraHQToken'), data = null, filter = 'all', openPerms = null, openBan = null;
+let token = localStorage.getItem('auraHQToken'), data = null, filter = 'all', openPerms = null, openBan = null, openPw = null;
+// easy-to-read passwords to hand to a player (no 0/O or 1/l mix-ups)
+const genPw = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; return [...crypto.getRandomValues(new Uint8Array(10))].map(n => c[n % c.length]).join(''); };
 const LENGTHS = [[0, 'Permanent ban'], [5, 'Timeout: 5 minutes'], [15, 'Timeout: 15 minutes'], [60, 'Timeout: 1 hour'], [1440, 'Timeout: 1 day'], [10080, 'Timeout: 1 week'], [43200, 'Timeout: 30 days']];
 function timeLeft(until) {
   const m = Math.max(1, Math.ceil((until - Date.now()) / 60000));
@@ -236,6 +245,14 @@ function render() {
       <button class="danger" data-act="reject" data-u="${esc(u.username)}" ${can('approve') ? '' : 'disabled'}>Reject</button></div>`).join('')
     : '<div class="empty">Nobody is waiting.</div>';
 
+  const reqs = data.pwRequests || [];
+  $('pwCard').style.display = can('passwords') ? '' : 'none';
+  $('pwCount').textContent = reqs.length ? `(${reqs.length})` : '';
+  $('pwReqs').innerHTML = reqs.length ? reqs.map(r => `<div class="pend"><b>${esc(r.username)}<span class="meta" style="font-weight:normal;display:block;font-size:12px;opacity:.7">${r.note ? '“' + esc(r.note) + '” · ' : ''}${new Date(r.created_at).toLocaleString()}</span></b>
+      <button class="ok" data-act="pwApprove" data-id="${r.id}" data-u="${esc(r.username)}">Approve</button>
+      <button class="danger" data-act="pwReject" data-id="${r.id}" data-u="${esc(r.username)}">Reject</button></div>`).join('')
+    : '<div class="empty">No requests.</div>';
+
   const q = $('search').value.trim().toLowerCase();
   const list = data.users.filter(u => (!q || u.username.toLowerCase().includes(q)) &&
     (filter === 'all' || (filter === 'admins' && u.perms.length) || (filter === 'pending' && u.pending) || (filter === 'banned' && u.banned)));
@@ -254,8 +271,15 @@ function acctRow(u) {
       ${can('admins') && !u.owner && !self ? `<button data-act="perms" data-u="${n}">${openPerms === u.username ? 'Close' : '🛡 Permissions'}</button>` : ''}
       ${can('ban') && !banLocked ? `<button class="danger" data-act="${u.banned ? 'unban' : 'ban'}" data-u="${n}">${u.banned ? 'Unban' : openBan === u.username ? 'Close' : '🔨 Ban / Timeout'}</button>` : ''}
       ${can('reset') ? `<button data-act="reset" data-u="${n}">Reset score</button>` : ''}
+      ${can('passwords') && (self || !(u.owner || (u.perms.length && !me.owner))) ? `<button data-act="pw" data-u="${n}">${openPw === u.username ? 'Close' : '🔑 Password'}</button>` : ''}
       ${can('delete') && !banLocked ? `<button class="danger" data-act="delete" data-u="${n}">🗑 Delete</button>` : ''}
     </div></div>`;
+  if (openPw === u.username) {
+    html += `<div class="banbox" style="background:#f1fbff">
+      <span style="font-size:13px">Passwords can't be viewed, only replaced. Type a new one or generate one, then tell ${n} what it is.${self ? '' : ' They\'ll be logged out everywhere.'}</span>
+      <input type="text" class="newPw" maxlength="64" placeholder="new password (6-64 characters)" value="${genPw()}">
+      <div class="acts"><button class="ok" data-act="savePw" data-u="${n}">Set password</button><button data-act="genPw">🎲 Generate another</button><button data-act="pw" data-u="${n}">Cancel</button></div></div>`;
+  }
   if (openBan === u.username && !u.banned) {
     html += `<div class="banbox">
       <input type="text" class="banReason" maxlength="200" placeholder="Reason (optional, they'll see it when they try to log in)">
@@ -290,6 +314,20 @@ document.addEventListener('click', e => {
   const box = () => b.closest('.acct').querySelectorAll('.perms input[data-perm]');
   if (a === 'approve') act('approve', { username, approve: true }, `${username} can play now`);
   if (a === 'reject' && confirm(`Reject and delete ${username}'s account?`)) act('approve', { username, approve: false }, `${username} was rejected`);
+  if (a === 'pwApprove' && confirm(`Change ${username}'s password to the one they requested? They'll be logged out everywhere.`)) act('pwrequest', { id: +b.dataset.id, approve: true }, `${username}'s new password is active`);
+  if (a === 'pwReject') act('pwrequest', { id: +b.dataset.id, approve: false }, `${username}'s request was rejected`);
+  if (a === 'pw') { openPw = openPw === username ? null : username; render(); }
+  if (a === 'genPw') b.closest('.acct').querySelector('.newPw').value = genPw();
+  if (a === 'savePw') {
+    const password = b.closest('.acct').querySelector('.newPw').value;
+    if (password.length < 6) return toast('Password must be at least 6 characters', true);
+    const self = username.toLowerCase() === data.me.name.toLowerCase();
+    api('/api/admin/password', { username, password }).then(() => {
+      openPw = null;
+      if (self) return logout('Password changed. Log in with your new one.');
+      render(); prompt(`${username}'s new password is set. Copy it and send it to them:`, password);
+    }).catch(e => toast(e.message, true));
+  }
   if (a === 'ban') { openBan = openBan === username ? null : username; render(); }
   if (a === 'doBan') {
     const acct = b.closest('.acct'), reason = acct.querySelector('.banReason').value.trim(), mins = +acct.querySelector('.banLen').value;
