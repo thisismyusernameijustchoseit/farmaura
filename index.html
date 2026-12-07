@@ -139,6 +139,7 @@
   <kbd>E</kbd> talk / doors / board / hoop<br>
   <kbd>F</kbd> lean · sit at desks &amp; tables<br>
   <kbd>B</kbd> aura battle someone<br>
+  <kbd>X</kbd> wedgie (once you outgrow the bullies)<br>
   <kbd>M</kbd> hold to mew<br>
   <kbd>1-4</kbd> pick a move
 </div>
@@ -650,6 +651,7 @@ const TYPES = {
   artsy: { name: 'Artsy', color: '#9b3fd1', hi: ['Your energy is literally a painting.', 'Oh you GET it.', 'Unique. I love that for you.'], lo: ['That felt very corporate.', 'Hm. Basic.', 'My vibe is ruined.'], hey: ['I\'m sketching the clouds.', 'Hey. Nice shadow.', 'Do you ever just... feel things?'] },
   popular: { name: 'Popular', color: '#e83f9b', hi: ['Okay wait you\'re actually iconic.', 'Sit with us tomorrow.', 'Slay. Genuinely.'], lo: ['Ew. Who invited you?', 'That was so not it.', 'I\'m telling everyone about this.'], hey: ['Can I help you?', 'Hiii... do I know you?', '*looks you up and down*'] },
   teacher: { name: 'Teacher', color: '#1f8a5a', hi: ['Well! A model student.', 'I\'ll remember that, kiddo.', 'Extra credit energy.'], lo: ['Detention. I\'m kidding. Mostly.', 'See me after class.', 'I\'m writing that down.'], hey: ['No running in the yard.', 'Enjoying recess?', 'Have you done your homework?'] },
+  bully: { name: 'Bully', color: '#8b1e1e', hi: ['...Aight. You\'re cool. Don\'t tell anyone I said that.', 'Hmph. Fine. Respect.', 'Okay you\'re kinda him.'], lo: ['What did you just say to me?', 'Lunch money. Now.', 'You\'re lucky I\'m tired.'], hey: ['What are YOU looking at?', '*cracks knuckles*', 'Move, nerd.'] },
 };
 const MOVES = [
   { t: '*slow, cool nod*', b: 40, m: { teacher: -10 } },
@@ -725,6 +727,22 @@ const monitors = [['Gary', 0xf7e463, 0x555577, 0xf1c27d, 0x6b4226], ['Wen', 0x9f
   npcs.push(p);
   return p;
 });
+// ---------- bullies & aura height ----------
+// you grow with aura; once you're taller than the bullies they run from you and you can wedgie anyone
+const BULLY_H = 1.3;
+const auraHeight = a => 0.85 + Math.min(Math.max(a, 0), 2500) / 2500 * 0.75; // 0.85 at 0 aura -> 1.6 at 2500 (passes bullies at 1500)
+const bullies = [['Brick', 0x2b2b2b, 0x5a3a22, 0xc68642, 0x111111], ['Tank', 0x8b1e1e, 0x2b2b44, 0xf1c27d, 0x6b4226]].map(([name, shirt, pants, skin, hair]) => {
+  const p = makePerson({ shirt, pants, skin, hair });
+  box(0.95, 0.12, 0.8, 0x111111, 0, 2.8, 0.1, p.g); // backwards cap
+  p.g.add(label(`${name} · 👊 Bully`, '#8b1e1e'));
+  Object.assign(p, { name, type: 'bully', bully: true, size: BULLY_H, zone: 'yard', seat: null, target: randomSpot(), wait: Math.random() * 3, lastTalk: -999, hitCd: 0 });
+  p.g.scale.setScalar(BULLY_H);
+  p.g.position.copy(randomSpot());
+  npcs.push(p);
+  return p;
+});
+let myH = auraHeight(0);
+const iAmBig = () => myH > BULLY_H + 0.02;
 // which room someone is in, so monitors can't see through walls
 function roomOf(p) {
   if (!isInside(p.x)) return 'yard';
@@ -806,6 +824,7 @@ function reset() {
   shadesPick.position.set(-18, 1.35, -16); shadesPick.visible = true;
   npcs.forEach(n => { n.lastTalk = -999; seatNpc(n, null); n.zone = 'yard'; n.g.position.copy(randomSpot()); });
   allSeats().forEach(s => s.who = null);
+  myH = auraHeight(0); bullies.forEach(b => { b.hitCd = 0; b.scared = false; });
   monitors.forEach(m => m.zoneRing.visible = false);
   applyLooks();
   updateHud();
@@ -925,7 +944,7 @@ function dormPrompt() {
 
 // ---------- aura battles ----------
 // press Space when the needle is in the green; 3 rounds; crowds raise the stakes
-const BATTLE_DIFF = { jock: 1, nerd: 0.7, artsy: 0.85, popular: 1.2 };
+const BATTLE_DIFF = { jock: 1, nerd: 0.7, artsy: 0.85, popular: 1.2, bully: 1.4 };
 const battlePower = () => mySkin().battle + (S.boost && S.boost.gloves ? 3 : 0);
 function startBattle() {
   if (!S.running || S.dialog || S.busy || S.battle || S.shot) return;
@@ -981,6 +1000,52 @@ function finishBattle() {
   b.done = true; b.wait = 1.8;
 }
 function closeBattle() { if (S) S.battle = null; $('battle').style.display = 'none'; }
+
+// ---------- wedgies & getting bullied ----------
+function wedgie() {
+  if (!S.running || S.dialog || S.busy || S.battle) return;
+  const n = nearestNpc(), P = player.g.position;
+  if (!n) return;
+  if (!iAmBig()) return pop(`Too small to wedgie anyone. Get taller (${Math.max(0, 1500 - Math.round(S.aura))} more aura)`, '#fff', P);
+  if (elapsed - (n.lastWedgie || -999) < 30) return pop(`"I'm STILL picking it out, man"`, TYPES[n.type].color, n.g.position);
+  if (n.seat) { n.seat.who = null; n.seat = null; }
+  n.lastWedgie = elapsed; n.zapT = 1.2; n.wait = 1; S.leaning = false; standUp();
+  player.g.rotation.y = Math.atan2(n.g.position.x - P.x, n.g.position.z - P.z);
+  player.armL.rotation.x = player.armR.rotation.x = -2.6; setTimeout(() => { player.armL.rotation.x = player.armR.rotation.x = 0; }, 500);
+  const w = audience(16);
+  pop(pick(['"AAAAH MY UNDERWEAR"', '"NOT THE TIGHTY WHITIES"', '"WHY WOULD YOU DO THIS"', '"I\'M TELLING MY MOM"']), TYPES[n.type].color, n.g.position);
+  if (n.bully) { gain(150 + w * 20, P, `WEDGIED THE BULLY${w ? ` · ${w} saw it` : ''}`); flash(`👖 ${n.name.toUpperCase()} GOT WEDGIED`); }
+  else if (n.type === 'teacher') gain(-120, P, 'WEDGIED A TEACHER?! DETENTION');
+  else gain(50 + w * 10, P, `WEDGIE${w ? ` · ${w} saw it` : ''}`);
+}
+function getBullied(b) {
+  const P = player.g.position;
+  b.hitCd = elapsed + 12;
+  const loss = Math.max(30, Math.round(Math.max(0, S.aura) * 0.15));
+  pop(pick(['"Nice shoes. Gimme your lunch money."', '"Watch where you\'re going, shrimp."', '"Swirly time!"', '"Wedgie for the little guy!"']), '#8b1e1e', b.g.position);
+  flash(`👊 ${b.name.toUpperCase()} BULLIED YOU`);
+  gain(-loss, P, 'BULLIED');
+  // shove you away from the bully
+  const dx = P.x - b.g.position.x, dz = P.z - b.g.position.z, d = Math.hypot(dx, dz) || 1;
+  for (let s = 3; s > 0; s -= 0.5) { const nx = P.x + dx / d * s, nz = P.z + dz / d * s; if (!blocked(nx, nz)) { P.x = nx; P.z = nz; break; } }
+  S.leaning = false; standUp(true); closeDialog();
+}
+// bullies chase you while you're small, and run from you once you're bigger
+function bullyBrain(n, dt) {
+  if (n.seat || n.zapT > 0 || !S.running || S.dialog === n || (S.battle && S.battle.n === n)) return null;
+  const P = player.g.position, pos = n.g.position, d = Math.hypot(P.x - pos.x, P.z - pos.z);
+  if (roomOf(P) !== roomOf(pos) || NET.carried) return null;
+  const big = iAmBig();
+  if (big ? d > 9 : d > 12) return null;
+  const sgn = big ? -1 : 1, sp = (big ? 5.5 : 3.4) * dt;
+  const nx = pos.x + (P.x - pos.x) / d * sp * sgn, nz = pos.z + (P.z - pos.z) / d * sp * sgn;
+  if (!big && d < 1.8) { if (elapsed > n.hitCd) getBullied(n); return false; }
+  if (!blocked(nx, nz)) { pos.x = nx; pos.z = nz; }
+  n.g.rotation.y = Math.atan2((P.x - pos.x) * sgn, (P.z - pos.z) * sgn);
+  if (big && !n.scared) { n.scared = true; pop('"AH! Okay okay, we\'re cool!"', '#8b1e1e', pos); }
+  if (!big) n.scared = false;
+  return true;
+}
 function tickBattle(dt) {
   const b = S.battle; if (!b) return;
   if (b.wait > 0) {
@@ -1172,6 +1237,7 @@ addEventListener('keydown', e => {
   if (k === ' ' && S.battle) { e.preventDefault(); battleHit(); return; }
   if (k === 'escape' && $('shop').style.display === 'flex') { $('shop').style.display = 'none'; return; }
   if (k === 'b') startBattle();
+  if (k === 'x') wedgie();
   if (k === 'e') interact();
   if (k === 'f') toggleLean();
   if (k === '`' && NET.role === 'admin') { const a = $('admin'); a.style.display = a.style.display === 'block' ? 'none' : 'block'; refreshAdmin(); }
@@ -1207,6 +1273,14 @@ function tick() {
       else { const { i } = periodNow(); if (i !== S.period) enterPeriod(i); }
       S.shotCd -= dt; S.boardCd -= dt;
       tickBattle(dt);
+      // grow (or shrink) toward the height your aura earns
+      const wasBig = iAmBig(), wantH = auraHeight(S.aura);
+      if (Math.abs(wantH - myH) > 0.001) {
+        myH += (wantH - myH) * Math.min(1, dt * 2);
+        const b = player.base || scaleFor(NET.id); player.g.scale.set(b.w * myH, b.h * myH, b.w * myH);
+        if (!wasBig && iAmBig()) flash('📏 YOU OUTGREW THE BULLIES · press X to wedgie anyone');
+        if (wasBig && !iAmBig()) flash('📉 TOO SMALL AGAIN · the bullies are coming back');
+      }
     }
 
     let f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
@@ -1358,7 +1432,7 @@ function tick() {
       if (S.dorm) msg = $('shop').style.display === 'flex' ? '' : dormPrompt();
       else if (S.busy) msg = 'Looksmaxxing in progress...';
       else if (mewing) msg = 'Mewing 🤫 · looks XP every 2s · walking slower';
-      else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}${n.type !== 'teacher' && elapsed - (n.lastBattle || -999) >= 45 ? ' · <kbd>B</kbd> aura battle' : ''}`;
+      else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}${n.type !== 'teacher' && elapsed - (n.lastBattle || -999) >= 45 ? ' · <kbd>B</kbd> aura battle' : ''}${iAmBig() && elapsed - (n.lastWedgie || -999) >= 30 ? ' · <kbd>X</kbd> wedgie' : ''}`;
       else if (S.sit) msg = `Sitting${S.sit.popular ? ' at the popular table' : S.sit.back ? ' in the back row' : ''}. Farming aura from anyone watching. <kbd>F</kbd> or move to stand up.`;
       else if (st) msg = stationReady(st) ? `<kbd>E</kbd> ${st.label} (+${st.xp} looks XP)` : `${st.label} · ready in ${Math.ceil(S.cds[st.id] - elapsed)}s`;
       else if (door) msg = `<kbd>E</kbd> ${door.label}`;
@@ -1384,6 +1458,10 @@ function tick() {
       pos.copy(n.seat.pos); if (S.dialog !== n) n.g.rotation.y = n.seat.ry;
       n.legL.rotation.x = n.legR.rotation.x = -1.45; n.armL.rotation.x = n.armR.rotation.x = -0.5;
       return;
+    }
+    if (n.bully) {
+      const chase = bullyBrain(n, dt);
+      if (chase !== null) { animateWalk(n, chase, dt); return; }
     }
     if (S.dialog !== n && !(S.battle && S.battle.n === n)) {
       if (n.wait > 0) n.wait -= dt;
@@ -1604,6 +1682,8 @@ function onPeer(id, m) {
   if (m.t === 'stats') { setRemoteLabel(r, m.aura); if (m.skin && m.skin !== r.skinId) wearSkin(r, m.skin); }
 }
 function setRemoteLabel(r, aura) {
+  r.aura = aura;
+  if (r.base) { const h = auraHeight(aura); r.g.scale.set(r.base.w * h, r.base.h * h, r.base.w * h); }
   const { r: rk } = rankOf(aura), text = `${r.name}\n${rk[1]} · ${Math.round(aura)}`;
   if (r.tag && r.tagText === text) return;
   if (r.tag) { r.g.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); }
@@ -1619,9 +1699,9 @@ function setMyLabel() {
 function removeRemote(id) { const r = NET.remotes.get(id); if (!r) return; closePeer(r); scene.remove(r.g); NET.remotes.delete(id); if (NET.carrying === r.name) NET.carrying = null; refreshAdmin(); }
 const scaleFor = id => NET.scales[id] || NET.scales['*'] || { w: 1, h: 1 };
 function applyScales() {
-  const own = scaleFor(NET.id); player.g.scale.set(own.w, own.h, own.w);
-  NET.remotes.forEach(r => { const s = scaleFor(r.id); r.g.scale.set(s.w, s.h, s.w); });
-  const all = NET.scales['*'] || { w: 1, h: 1 }; npcs.forEach(n => n.g.scale.set(all.w, all.h, all.w));
+  const own = scaleFor(NET.id); player.base = own; player.g.scale.set(own.w * myH, own.h * myH, own.w * myH);
+  NET.remotes.forEach(r => { const s = scaleFor(r.id), h = auraHeight(r.aura || 0); r.base = s; r.g.scale.set(s.w * h, s.h * h, s.w * h); });
+  const all = NET.scales['*'] || { w: 1, h: 1 }; npcs.forEach(n => { const k = n.size || 1; n.g.scale.set(all.w * k, all.h * k, all.w * k); });
 }
 function announce(text) { const a = $('announce'); a.textContent = text ? `📣 ${text}` : ''; a.style.display = text ? 'block' : 'none'; }
 function applyGift(g) {
