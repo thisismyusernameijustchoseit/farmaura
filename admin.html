@@ -129,7 +129,7 @@
 
         <section class="card" id="pwCard">
           <h2>Password requests <span id="pwCount"></span></h2>
-          <p class="sub">Players who forgot their password. Approve to switch them to the new password they chose (you never see it). Check the note so you know it's really them.</p>
+          <p class="sub">Players who forgot their password, with the new password they asked for. Approve to switch them to it. Check the note so you know it's really them. Requests (and the passwords in them) are deleted once you approve or reject.</p>
           <div id="pwReqs"></div>
         </section>
       </div>
@@ -248,7 +248,8 @@ function render() {
   const reqs = data.pwRequests || [];
   $('pwCard').style.display = can('passwords') ? '' : 'none';
   $('pwCount').textContent = reqs.length ? `(${reqs.length})` : '';
-  $('pwReqs').innerHTML = reqs.length ? reqs.map(r => `<div class="pend"><b>${esc(r.username)}<span class="meta" style="font-weight:normal;display:block;font-size:12px;opacity:.7">${r.note ? '“' + esc(r.note) + '” · ' : ''}${new Date(r.created_at).toLocaleString()}</span></b>
+  $('pwReqs').innerHTML = reqs.length ? reqs.map(r => `<div class="pend"><b>${esc(r.username)}<span class="meta" style="font-weight:normal;display:block;font-size:12px;opacity:.7">${r.note ? '“' + esc(r.note) + '” · ' : ''}${new Date(r.created_at).toLocaleString()}</span>
+      <span style="font-weight:normal;display:block;font-size:13px;margin-top:3px">🔑 New password: ${r.password ? `<code style="background:#eee;padding:1px 6px;border-radius:5px;user-select:all">${esc(r.password)}</code>` : '<i style="opacity:.6">hidden (sent before this update)</i>'}</span></b>
       <button class="ok" data-act="pwApprove" data-id="${r.id}" data-u="${esc(r.username)}">Approve</button>
       <button class="danger" data-act="pwReject" data-id="${r.id}" data-u="${esc(r.username)}">Reject</button></div>`).join('')
     : '<div class="empty">No requests.</div>';
