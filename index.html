@@ -421,7 +421,7 @@ const STATIONS = [
 // ---------- inside the school ----------
 // built off to the side of the yard (x = IX) and joined to it by the front door
 const IX = 300;
-const IN_BOUNDS = { minX: IX - 35.3, maxX: IX + 35.3, minZ: -21.3, maxZ: 21.3 };
+const IN_BOUNDS = { minX: IX - 79.3, maxX: IX + 79.3, minZ: -21.3, maxZ: 21.3 }; // main building + pool wing (east) + library wing (west)
 const isInside = x => x > 150;
 const floor = (w, d, c, x, z, y = 0.01) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(c)); m.rotation.x = -Math.PI / 2; m.position.set(IX + x, y, z); m.receiveShadow = true; scene.add(m); };
 function sign2d(text, x, y, z, w = 5, bg = '#fff4d6') {
@@ -451,7 +451,8 @@ floor(36, 16, 0xdfe9ec, 18, -14);    // cafeteria (tiles)
 floor(16, 12, 0xbfe0e6, -28, 16);    // bathroom
 floor(4, 12, 0xd65a5a, 0, 16);       // red carpet to the exit
 // outer walls (tall) and inner walls (low, so the camera sees over them)
-wallX(-22, -36, 36, 7); wallX(22, -36, 36, 7, [[0, 4]]); wallZ(-36, -22, 22, 7); wallZ(36, -22, 22, 7);
+wallX(-22, -36, 36, 7); wallX(22, -36, 36, 7, [[0, 4]]);
+wallZ(-36, -22, 22, 3.2, [[2, 4]]); wallZ(36, -22, 22, 3.2, [[2, 4]]); // low walls into the wings so the camera can see over them
 wallX(-6, -36, 36, 3.2, [[-18, 4], [18, 5]]); wallZ(0, -22, -6, 3.2);
 wallX(10, -36, -20, 3.2, [[-23, 3]], 0xd7ecf2); wallZ(-20, 10, 22, 3.2, [], 0xd7ecf2);
 box(4, 3.6, 0.15, 0x9fd8ff, IX, 1.8, 22.1); // glass front doors
@@ -505,6 +506,69 @@ box(6, 2, 0.1, 0xe6f7ff, IX - 31, 2.4, 10.3); box(6, 1, 0.9, 0xffffff, IX - 31, 
 for (let i = 0; i < 3; i++) { box(0.2, 2.4, 2.4, 0xa8c8d0, IX - 32, 1.2, 15.2 + i * 2.6); }
 box(0.2, 2.4, 7, 0xa8c8d0, IX - 28, 1.2, 17.5); solid(IX - 32, 17.5, 8, 7);
 
+// ---------- east wing: swimming pool ----------
+// the pool is a sunken pit; walking into it means swimming (shirt comes off in the pool room)
+const POOL = { x1: IX + 44, x2: IX + 72, z1: -14, z2: 8 };
+const inPool = (x, z) => x > POOL.x1 && x < POOL.x2 && z > POOL.z1 && z < POOL.z2;
+wallX(-22, 36, 80, 7, [], 0xd7ecf2); wallX(22, 36, 80, 7, [], 0xd7ecf2); wallZ(80, -22, 22, 7, [], 0xd7ecf2);
+floor(8, 44, 0xdfe9ec, 40, 0, 0); floor(8, 44, 0xdfe9ec, 76, 0, 0); floor(28, 8, 0xdfe9ec, 58, -18, 0); floor(28, 14, 0xdfe9ec, 58, 15, 0);
+floor(28, 22, 0x7fd3f0, 58, -3, -1.8); // pool floor
+for (let x = 48; x <= 68; x += 4) floor(0.3, 20, 0x1d5fa8, x, -3, -1.79); // lane lines
+box(28, 1.8, 0.2, 0xbfe9f5, IX + 58, -0.9, -14); box(28, 1.8, 0.2, 0xbfe9f5, IX + 58, -0.9, 8);
+box(0.2, 1.8, 22, 0xbfe9f5, IX + 44, -0.9, -3); box(0.2, 1.8, 22, 0xbfe9f5, IX + 72, -0.9, -3);
+box(28.6, 0.12, 0.5, 0xffffff, IX + 58, 0.06, -14.1); box(28.6, 0.12, 0.5, 0xffffff, IX + 58, 0.06, 8.1); // edges
+box(0.5, 0.12, 22.6, 0xffffff, IX + 43.9, 0.06, -3); box(0.5, 0.12, 22.6, 0xffffff, IX + 72.1, 0.06, -3);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(28, 22), new THREE.MeshLambertMaterial({ color: 0x3fb8ff, transparent: true, opacity: 0.55, depthWrite: false }));
+water.rotation.x = -Math.PI / 2; water.position.set(IX + 58, -0.35, -3); scene.add(water);
+// diving board, lifeguard chair, benches
+box(0.9, 0.9, 0.9, 0xbfc7d1, IX + 42, 0.45, -3); box(4.4, 0.15, 0.8, 0xffffff, IX + 44.4, 0.95, -3); solid(IX + 42, -3, 0.9, 0.9);
+for (const [lx, lz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) box(0.15, 2.6, 0.15, 0xffffff, IX + 58 + lx, 1.3, 11 + lz);
+box(1.6, 0.2, 1.6, 0xff4f7b, IX + 58, 2.7, 11); box(1.6, 1.2, 0.15, 0xff4f7b, IX + 58, 3.3, 11.75); solid(IX + 58, 11, 1.4, 1.4);
+for (const x of [46, 52, 64, 70]) { box(4, 0.4, 1.2, 0x58c4ff, IX + x, 0.6, 19.5); solid(IX + x, 19.5, 4, 1.2); }
+sign2d('🏊 SWIMMING POOL', 58, 5, -21.6, 6, '#58c4ff');
+sign2d('POOL →', 33, 4.4, 2, 3.2, '#58c4ff');
+const DIVE = new THREE.Vector3(IX + 43, 0, -3);
+const nearDive = () => { const P = player.g.position; return Math.hypot(P.x - DIVE.x, P.z - DIVE.z) < 2.2 && P.y > -0.5; };
+const onDeck = () => { const P = player.g.position; return isInside(P.x) && P.x > IX + 36 && !inPool(P.x, P.z) && !nearDive(); };
+// flexing on the pool deck: more muscle (looks level + gym) = more aura
+function poolFlex() {
+  if (S.flexCd > elapsed) return pop(`flex ready in ${Math.ceil(S.flexCd - elapsed)}s`, '#fff', player.g.position);
+  S.flexCd = elapsed + 12; S.leaning = false;
+  const P = player.g.position, w = audience(18), pump = 1 + (S.lvl - 1) * 0.15 + SAVE.gym * 0.1;
+  player.armL.rotation.x = player.armR.rotation.x = Math.PI; player.armL.rotation.z = 0.9; player.armR.rotation.z = -0.9;
+  setTimeout(() => { player.armL.rotation.z = player.armR.rotation.z = 0; }, 900);
+  pop(pick(['ABS: OUT 💪', 'BICEPS ACTIVATED', 'CALVES OF STEEL', 'SHREDDED']), '#ffc83d', P);
+  if (w) gain(Math.round((25 + w * 14) * pump), P, `flexing · ${w} watching`); else pop('nobody\'s here to see the gains...', '#fff', P);
+}
+
+// ---------- west wing: library + detention ----------
+wallX(-22, -80, -36, 7); wallX(22, -80, -36, 7); wallZ(-80, -22, 22, 7);
+wallX(6, -80, -36, 3.2, [[-58, 3]]);
+floor(44, 28, 0xcbb79a, -58, -8, 0); floor(44, 16, 0x9aa0a6, -58, 14, 0);
+// library: shelves full of books, reading tables
+const BOOKS = [0xd62839, 0x3f5fa8, 0x3fd17a, 0xffc83d, 0x9b3fd1];
+for (let x = -77; x <= -39; x += 4) {
+  box(3.6, 3.4, 0.9, 0x8a5a33, IX + x, 1.7, -21.2);
+  for (const [i, y] of [0.8, 1.7, 2.6].entries()) box(3.3, 0.55, 0.95, BOOKS[(x + i * 2 + 80) % 5], IX + x, y, -21.15);
+}
+solid(IX - 58, -21.2, 40, 0.9);
+for (const x of [-70, -46]) {
+  box(10, 2.6, 0.8, 0x8a5a33, IX + x, 1.3, -12); solid(IX + x, -12, 10, 0.8);
+  for (const [i, y] of [0.7, 1.5, 2.2].entries()) box(9.6, 0.45, 0.85, BOOKS[(i + 2) % 5], IX + x, y, -12);
+}
+table(IX - 66, -3, 0x8a5a33); table(IX - 50, -3, 0x8a5a33);
+sign2d('📚 LIBRARY', -58, 5, -21.6, 4.4);
+sign2d('← LIBRARY · DETENTION', -33, 4.4, 2, 5.2);
+// detention: rows of desks facing a board you never want to read
+for (const x of [-72, -65, -58, -51, -44]) for (const z of [12.5, 16.5]) {
+  box(1.4, 0.12, 0.9, 0xb0b0b0, IX + x, 1.15, z); box(1.2, 1.1, 0.1, 0x777777, IX + x, 0.55, z + 0.35);
+  box(0.9, 0.1, 0.8, 0x555555, IX + x, 0.55, z - 1); solid(IX + x, z, 1.4, 0.9);
+}
+const detBoard = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: textTexture('I will not farm aura in class', { w: 1024, h: 190, bg: '#2e5a3c', fg: '#f4f4ea', font: 'bold 80px "Chalkboard SE","Comic Sans MS",sans-serif' }) }));
+detBoard.rotation.y = Math.PI; detBoard.position.set(IX - 58, 3.4, 21.7); scene.add(detBoard);
+box(4, 1.2, 1.8, 0x5a3a22, IX - 58, 0.6, 19.6); solid(IX - 58, 19.6, 4, 1.8);
+sign2d('⛔ DETENTION', -58, 4.2, 6.5, 4.4, '#ff4f7b');
+
 STATIONS.push(
   { id: 'mirror2', anim: 'mirror', pos: new THREE.Vector3(IX - 31, 0, 11.8), r: 2.4, xp: 25, cd: 8, label: 'fix your hair in the bathroom mirror', done: 'HAIR: FIXED' },
   { id: 'lunch', anim: 'fountain', pos: new THREE.Vector3(IX + 16, 0, -19.6), r: 3.2, xp: 30, cd: 14, label: 'grab lunch (protein = gains)', done: 'FUELED UP' },
@@ -519,6 +583,7 @@ const DOORS = [
 const ZONES = {
   classroom: [IX - 34, IX - 3, -20.5, -7.5], cafeteria: [IX + 3, IX + 34, -20.5, -7.5],
   hallway: [IX - 34, IX + 34, -4, 8], halls: [IX - 34, IX + 34, -4, 21], front: [IX - 28, IX - 8, -20.5, -18.5],
+  pooldeck: [IX + 46, IX + 78, 9.5, 18], library: [IX - 78, IX - 40, -9, 4], detention: [IX - 78, IX - 40, 8, 20],
 };
 
 // ---------- dorm room ----------
@@ -601,12 +666,33 @@ function addOutfit(p) {
     crown: box(0.62, 0.3, 0.62, 0xffc83d, 0, 3.0, 0, p.g),
   };
   Object.values(p.acc).forEach(a => a.visible = false);
+  // shirtless look for the pool: six-pack, pecs and bicep bumps (hidden until the shirt comes off)
+  p.abs = new THREE.Group();
+  for (const y of [1.05, 1.28, 1.51]) for (const x of [-0.13, 0.13]) box(0.2, 0.17, 0.06, 0xc8925a, x, y, 0.26, p.abs);
+  for (const x of [-0.21, 0.21]) box(0.36, 0.2, 0.07, 0xc8925a, x, 1.76, 0.26, p.abs);
+  p.g.add(p.abs);
+  p.biceps = [p.armL, p.armR].map(a => { const b = box(0.3, 0.26, 0.3, 0xe0ac69, 0, -0.3, 0.06, a); return b; });
+  // calves: swim shorts expose the lower legs
+  p.calves = [p.legL, p.legR].map(l => box(0.4, 0.42, 0.4, 0xe0ac69, 0, -0.65, -0.02, l));
+  p.calves.forEach(c => c.visible = false);
+  p.abs.visible = false; p.biceps.forEach(b => b.visible = false);
+  p.shirtCol = p.torso.material.color.getHex();
+}
+const SKIN_TONE = 0xe0ac69;
+function setShirtless(p, off) {
+  if (p.shirtOff === off || !p.abs) return;
+  p.shirtOff = off;
+  const c = off ? SKIN_TONE : p.shirtCol;
+  p.torso.material.color.set(c); p.armL.material.color.set(c); p.armR.material.color.set(c);
+  p.abs.visible = off; p.biceps.forEach(b => b.visible = off); p.calves.forEach(c => c.visible = off);
+  if (p.acc) p.acc.tie.visible = !off && !!(skinById(p.skinId).acc || []).includes('tie');
 }
 function wearSkin(p, id) {
   const s = skinById(id); p.skinId = s.id;
   p.torso.material.color.set(s.shirt); p.armL.material.color.set(s.shirt); p.armR.material.color.set(s.shirt);
   p.legL.material.color.set(s.pants); p.legR.material.color.set(s.pants);
   for (const k in p.acc) p.acc[k].visible = !!(s.acc && s.acc.includes(k));
+  p.shirtCol = s.shirt; p.shirtOff = null; // re-checked next frame (still shirtless if in the pool room)
 }
 
 // ---------- save (bank, day, skins, upgrades) ----------
@@ -746,6 +832,8 @@ const iAmBig = () => !!S && S.aura >= BIG_AURA;
 // which room someone is in, so monitors can't see through walls
 function roomOf(p) {
   if (!isInside(p.x)) return 'yard';
+  if (p.x > IX + 36) return 'pool';
+  if (p.x < IX - 36) return p.z < 6 ? 'library' : 'detention';
   if (p.z < -6) return p.x < IX ? 'classroom' : 'cafeteria';
   if (p.x < IX - 20 && p.z > 10) return 'bathroom';
   return 'hall';
@@ -784,7 +872,7 @@ function periodNow() {
   for (let i = 0; i < lens.length; i++) { if (t < lens[i] || i === lens.length - 1) return { i, left: lens[i] - t }; t -= lens[i]; }
 }
 function teleport(x, z, ry, yaw) {
-  standUp(true); S.leaning = false; S.busy = null; closeDialog();
+  standUp(true); S.leaning = false; S.busy = null; S.dive = null; player.g.rotation.x = 0; closeDialog();
   player.g.position.set(x, 0, z); player.g.rotation.set(0, ry, 0);
   camYaw = yaw; S.snapCam = true;
 }
@@ -805,7 +893,7 @@ function enterPeriod(i) {
   } else {
     const popSeats = TABLES.find(t => t.popular).seats.slice(), other = TABLES.filter(t => !t.popular).flatMap(t => t.seats).sort(() => Math.random() - 0.5);
     kids.forEach((n, k) => {
-      n.zone = k % 5 === 4 ? 'hallway' : 'cafeteria';
+      n.zone = k % 7 === 3 ? 'pooldeck' : k % 7 === 5 ? 'library' : k % 5 === 4 ? 'hallway' : 'cafeteria';
       if (n.type === 'popular') seatNpc(n, popSeats.shift());
       else if (k % 2) seatNpc(n, other.pop());
     });
@@ -1203,6 +1291,7 @@ function interact() {
     return;
   }
   const door = nearDoor();
+  if (!door && nearDive()) { if (S.diveCd > elapsed) return pop(`wait ${Math.ceil(S.diveCd - elapsed)}s`, '#fff', player.g.position); S.diveCd = elapsed + 10; S.leaning = false; S.dive = { t: 0, from: player.g.position.clone(), to: new THREE.Vector3(IX + 50, 0, -3) }; return; }
   if (door) return teleport(door.to.x, door.to.z, door.ry, door.yaw);
   if (nearBoard()) return S.boardCd > 0 ? pop(`wait ${Math.ceil(S.boardCd)}s`, '#fff', player.g.position) : solveBoard();
   if (nearHoop() && !S.shot && S.shotCd <= 0) shoot();
@@ -1225,6 +1314,7 @@ function toggleLean() {
   const seat = nearSeat();
   if (seat) return sitAt(seat);
   if (nearLocker()) { S.leaning = true; player.g.position.z = -4.7; player.g.rotation.y = 0; return; }
+  if (onDeck()) return poolFlex();
   if (!nearWall()) return pop(isInside(player.g.position.x) ? 'Find a locker, desk or table' : 'Find the school wall to lean on', '#fff', player.g.position);
   S.leaning = true; player.g.position.z = -21.2; player.g.rotation.y = 0;
 }
@@ -1288,21 +1378,26 @@ function tick() {
 
     let f = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
     let r = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
-    if (S.dialog || S.shot || S.busy || S.battle || NET.carried || $('shop').style.display === 'flex') f = r = 0;
+    if (S.dialog || S.shot || S.busy || S.battle || S.dive || NET.carried || $('shop').style.display === 'flex') f = r = 0;
     const moving = f || r;
     movingNow = !!moving;
     if (moving && S.leaning) S.leaning = false;
     if (moving && S.sit) standUp();
     const mewing = keys.m && !S.dialog && !S.busy;
     if (moving) {
-      const sp = (keys.shift ? 11 : 7) * (mewing ? 0.5 : 1) * mySkin().speed * dt, l = Math.hypot(f, r);
+      const swim = inPool(P.x, P.z) ? 0.55 : 1;
+      const sp = (keys.shift ? 11 : 7) * (mewing ? 0.5 : 1) * mySkin().speed * swim * dt, l = Math.hypot(f, r);
       const dx = (-Math.sin(camYaw) * f + Math.cos(camYaw) * r) / l * sp;
       const dz = (-Math.cos(camYaw) * f - Math.sin(camYaw) * r) / l * sp;
       if (!blocked(P.x + dx, P.z)) P.x += dx;
       if (!blocked(P.x, P.z + dz)) P.z += dz;
       player.g.rotation.y = Math.atan2(dx, dz);
+      // laps: every ~30m of swimming = looks XP
+      if (swim < 1 && S.running) { S.swimDist = (S.swimDist || 0) + Math.hypot(dx, dz); if (S.swimDist > 30) { S.swimDist = 0; addLooks(20, 'swimming laps'); } }
     }
     animateWalk(player, moving, dt);
+    if (inPool(P.x, P.z) && !S.dive) { player.armL.rotation.x = Math.sin(elapsed * 6) * 2.2; player.armR.rotation.x = -player.armL.rotation.x; }
+    setShirtless(player, roomOf(P) === 'pool');
     if (NET.carrying) player.armL.rotation.x = player.armR.rotation.x = Math.PI;
     if (NET.carried) { player.legL.rotation.x = Math.sin(elapsed * 14) * 0.7; player.legR.rotation.x = -player.legL.rotation.x; }
 
@@ -1357,7 +1452,26 @@ function tick() {
     if (NET.fx.fly && !NET.carried) {
       P.y += (4 + Math.sin(elapsed * 2) * 0.3 - P.y) * Math.min(1, dt * 3);
       player.armL.rotation.z = 1.2; player.armR.rotation.z = -1.2;
-    } else if (P.y > 0 && !S.busy && !NET.carried) P.y = Math.max(0, P.y - dt * 6);
+    } else if (S.dive) {
+      // diving board arc into the pool
+      const d = S.dive; d.t += dt / 1.1;
+      const t = Math.min(1, d.t);
+      P.x = d.from.x + (d.to.x - d.from.x) * t; P.z = d.from.z + (d.to.z - d.from.z) * t;
+      P.y = 1 + Math.sin(t * Math.PI) * 3.2 - t * 2.3;
+      player.g.rotation.x = t * 1.6; player.armL.rotation.x = player.armR.rotation.x = Math.PI;
+      if (d.t >= 1) {
+        S.dive = null; player.g.rotation.x = 0; P.y = -1.3;
+        const w = audience(18), style = Math.random();
+        pop(style < 0.2 ? 'BELLY FLOP 💀' : style > 0.8 ? 'PERFECT DIVE 🔥' : 'SPLASH 💦', style < 0.2 ? '#ff4f7b' : '#58c4ff', P);
+        if (style < 0.2) gain(-30 - w * 8, P, `belly flop${w ? ` · ${w} saw it` : ''}`);
+        else gain((style > 0.8 ? 90 : 45) + w * 12, P, `${style > 0.8 ? 'perfect dive' : 'nice dive'}${w ? ` · ${w} saw it` : ''}`);
+      }
+    } else if (!S.busy && !NET.carried) {
+      // the pool floor is lower than the deck: sink in, climb out
+      const floorY = inPool(P.x, P.z) ? -1.3 : 0;
+      if (P.y > floorY) P.y = Math.max(floorY, P.y - dt * 6);
+      else if (P.y < floorY) P.y = Math.min(floorY, P.y + dt * 5);
+    }
     if (NET.fx.laser) {
       flickerLasers(player);
       const s = player.g.scale, L = LASER_LEN * s.z;
@@ -1439,6 +1553,9 @@ function tick() {
       else if (S.sit) msg = `Sitting${S.sit.popular ? ' at the popular table' : S.sit.back ? ' in the back row' : ''}. Farming aura from anyone watching. <kbd>F</kbd> or move to stand up.`;
       else if (st) msg = stationReady(st) ? `<kbd>E</kbd> ${st.label} (+${st.xp} looks XP)` : `${st.label} · ready in ${Math.ceil(S.cds[st.id] - elapsed)}s`;
       else if (door) msg = `<kbd>E</kbd> ${door.label}`;
+      else if (nearDive()) msg = S.diveCd > elapsed ? `Diving board · ready in ${Math.ceil(S.diveCd - elapsed)}s` : '<kbd>E</kbd> dive off the board (crowds boost it, don\'t belly flop)';
+      else if (onDeck()) msg = S.flexCd > elapsed ? `Shirtless on the deck · flex ready in ${Math.ceil(S.flexCd - elapsed)}s` : '<kbd>F</kbd> flex your abs, biceps &amp; calves for the pool crowd';
+      else if (inPool(P.x, P.z)) msg = 'Swimming 🏊 · laps give looks XP · walk out at the edge to climb out';
       else if (nearBoard()) msg = S.boardCd > 0 ? `Board · ready in ${Math.ceil(S.boardCd)}s` : '<kbd>E</kbd> solve the problem on the board (risky, crowds boost it)';
       else if (seat) msg = seat.kind === 'desk' ? `<kbd>F</kbd> sit at this desk${seat.back ? ' (back row = cooler)' : ''}` : seat.popular ? '<kbd>F</kbd> sit at the popular table (1000+ aura or get rejected)' : '<kbd>F</kbd> sit at this table';
       else if (nearHoop() && !S.shot) msg = '<kbd>E</kbd> shoot your shot (crowds boost the payout)';
@@ -1487,6 +1604,7 @@ function tick() {
     const g = r.g.position, k = Math.min(1, dt * 10);
     const mv = Math.hypot(r.tx - g.x, r.tz - g.z) > 0.05;
     g.x += (r.tx - g.x) * k; g.y += (r.ty - g.y) * k; g.z += (r.tz - g.z) * k;
+    setShirtless(r, roomOf(g) === 'pool');
     r.g.rotation.y = r.ry;
     animateWalk(r, mv || r.anim, dt);
     const fly = r.fx && r.fx.fly; r.armL.rotation.z = fly ? 1.2 : 0; r.armR.rotation.z = fly ? -1.2 : 0;
@@ -1681,7 +1799,7 @@ async function onRtc(from, data) {
 }
 function onPeer(id, m) {
   const r = NET.remotes.get(id); if (!r) return;
-  if (m.t === 'pos') { Object.assign(r, { tx: m.x, ty: Math.max(0, Math.min(30, +m.y || 0)), tz: m.z, ry: m.ry, anim: m.anim }); aimRemote(r, m.la); }
+  if (m.t === 'pos') { Object.assign(r, { tx: m.x, ty: Math.max(-2, Math.min(30, +m.y || 0)), tz: m.z, ry: m.ry, anim: m.anim }); aimRemote(r, m.la); }
   if (m.t === 'stats') { setRemoteLabel(r, m.aura); if (m.skin && m.skin !== r.skinId) wearSkin(r, m.skin); }
 }
 function setRemoteLabel(r, aura) {
