@@ -344,7 +344,8 @@ export class Yard {
     if (m.t === 'pos') {
       if (this.carry && this.carry.target === p.uid) return;
       const free = p.perms.includes('powers') || this.god === p.uid;
-      Object.assign(p, { x: num(m.x, -50, 50), y: free ? num(m.y, 0, 30) : 0, z: num(m.z, -50, 50), ry: num(m.ry, -10, 10), anim: m.anim ? 1 : 0 });
+      // x covers the yard (around 0), the school inside (around 300) and the dorm (around -300); y can dip into the pool
+      Object.assign(p, { x: num(m.x, -320, 390), y: free ? num(m.y, -2, 30) : num(m.y, -2, 4.5), z: num(m.z, -50, 50), ry: num(m.ry, -10, 10), anim: m.anim ? 1 : 0 });
       const la = free && Array.isArray(m.la) ? [num(m.la[0], -4, 4), num(m.la[1], -7, 7)] : undefined;
       this.relay(ws, p, m, { t: 'pos', id: p.uid, x: p.x, y: p.y, z: p.z, ry: p.ry, anim: p.anim, la });
       if (this.carry && this.carry.by === p.uid) {
