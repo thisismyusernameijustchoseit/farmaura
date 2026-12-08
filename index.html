@@ -530,15 +530,15 @@ sign2d('POOL →', 33, 4.4, 2, 3.2, '#58c4ff');
 const DIVE = new THREE.Vector3(IX + 43, 0, -3);
 const nearDive = () => { const P = player.g.position; return Math.hypot(P.x - DIVE.x, P.z - DIVE.z) < 2.2 && P.y > -0.5; };
 const onDeck = () => { const P = player.g.position; return isInside(P.x) && P.x > IX + 36 && !inPool(P.x, P.z) && !nearDive(); };
-// flexing on the pool deck: more muscle (looks level + gym) = more aura
+// posing on the pool deck: higher looks level + gym = more aura
 function poolFlex() {
-  if (S.flexCd > elapsed) return pop(`flex ready in ${Math.ceil(S.flexCd - elapsed)}s`, '#fff', player.g.position);
+  if (S.flexCd > elapsed) return pop(`pose ready in ${Math.ceil(S.flexCd - elapsed)}s`, '#fff', player.g.position);
   S.flexCd = elapsed + 12; S.leaning = false;
   const P = player.g.position, w = audience(18), pump = 1 + (S.lvl - 1) * 0.15 + SAVE.gym * 0.1;
   player.armL.rotation.x = player.armR.rotation.x = Math.PI; player.armL.rotation.z = 0.9; player.armR.rotation.z = -0.9;
   setTimeout(() => { player.armL.rotation.z = player.armR.rotation.z = 0; }, 900);
-  pop(pick(['ABS: OUT 💪', 'BICEPS ACTIVATED', 'CALVES OF STEEL', 'SHREDDED']), '#ffc83d', P);
-  if (w) gain(Math.round((25 + w * 14) * pump), P, `flexing · ${w} watching`); else pop('nobody\'s here to see the gains...', '#fff', P);
+  pop(pick(['POOL DECK POSE 😎', 'MAIN CHARACTER MOMENT', 'LIFEGUARD ENERGY', 'SUNSCREEN-COMMERCIAL POSE']), '#ffc83d', P);
+  if (w) gain(Math.round((25 + w * 14) * pump), P, `posing · ${w} watching`); else pop('nobody\'s here to see it...', '#fff', P);
 }
 
 // ---------- west wing: library + detention ----------
@@ -568,6 +568,14 @@ const detBoard = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.Mesh
 detBoard.rotation.y = Math.PI; detBoard.position.set(IX - 58, 3.4, 21.7); scene.add(detBoard);
 box(4, 1.2, 1.8, 0x5a3a22, IX - 58, 0.6, 19.6); solid(IX - 58, 19.6, 4, 1.8);
 sign2d('⛔ DETENTION', -58, 4.2, 6.5, 4.4, '#ff4f7b');
+// where stomped players serve their time (between two rows of desks, facing the board)
+const DETENTION = new THREE.Vector3(IX - 61.5, 0, 14.5), DETENTION_SECS = 20;
+function sendToDetention(by) {
+  S.detainedUntil = elapsed + DETENTION_SECS; S.dive = null; closeBattle();
+  teleport(DETENTION.x, DETENTION.z, 0, Math.PI);
+  flash(`🦶 STOMPED BY ${String(by).toUpperCase()} · DETENTION`);
+  pop(`${DETENTION_SECS}s of detention`, '#ff4f7b', player.g.position);
+}
 
 STATIONS.push(
   { id: 'mirror2', anim: 'mirror', pos: new THREE.Vector3(IX - 31, 0, 11.8), r: 2.4, xp: 25, cd: 8, label: 'fix your hair in the bathroom mirror', done: 'HAIR: FIXED' },
@@ -666,33 +674,12 @@ function addOutfit(p) {
     crown: box(0.62, 0.3, 0.62, 0xffc83d, 0, 3.0, 0, p.g),
   };
   Object.values(p.acc).forEach(a => a.visible = false);
-  // shirtless look for the pool: six-pack, pecs and bicep bumps (hidden until the shirt comes off)
-  p.abs = new THREE.Group();
-  for (const y of [1.05, 1.28, 1.51]) for (const x of [-0.13, 0.13]) box(0.2, 0.17, 0.06, 0xc8925a, x, y, 0.26, p.abs);
-  for (const x of [-0.21, 0.21]) box(0.36, 0.2, 0.07, 0xc8925a, x, 1.76, 0.26, p.abs);
-  p.g.add(p.abs);
-  p.biceps = [p.armL, p.armR].map(a => { const b = box(0.3, 0.26, 0.3, 0xe0ac69, 0, -0.3, 0.06, a); return b; });
-  // calves: swim shorts expose the lower legs
-  p.calves = [p.legL, p.legR].map(l => box(0.4, 0.42, 0.4, 0xe0ac69, 0, -0.65, -0.02, l));
-  p.calves.forEach(c => c.visible = false);
-  p.abs.visible = false; p.biceps.forEach(b => b.visible = false);
-  p.shirtCol = p.torso.material.color.getHex();
-}
-const SKIN_TONE = 0xe0ac69;
-function setShirtless(p, off) {
-  if (p.shirtOff === off || !p.abs) return;
-  p.shirtOff = off;
-  const c = off ? SKIN_TONE : p.shirtCol;
-  p.torso.material.color.set(c); p.armL.material.color.set(c); p.armR.material.color.set(c);
-  p.abs.visible = off; p.biceps.forEach(b => b.visible = off); p.calves.forEach(c => c.visible = off);
-  if (p.acc) p.acc.tie.visible = !off && !!(skinById(p.skinId).acc || []).includes('tie');
 }
 function wearSkin(p, id) {
   const s = skinById(id); p.skinId = s.id;
   p.torso.material.color.set(s.shirt); p.armL.material.color.set(s.shirt); p.armR.material.color.set(s.shirt);
   p.legL.material.color.set(s.pants); p.legR.material.color.set(s.pants);
   for (const k in p.acc) p.acc[k].visible = !!(s.acc && s.acc.includes(k));
-  p.shirtCol = s.shirt; p.shirtOff = null; // re-checked next frame (still shirtless if in the pool room)
 }
 
 // ---------- save (bank, day, skins, upgrades) ----------
@@ -1397,7 +1384,6 @@ function tick() {
     }
     animateWalk(player, moving, dt);
     if (inPool(P.x, P.z) && !S.dive) { player.armL.rotation.x = Math.sin(elapsed * 6) * 2.2; player.armR.rotation.x = -player.armL.rotation.x; }
-    setShirtless(player, roomOf(P) === 'pool');
     if (NET.carrying) player.armL.rotation.x = player.armR.rotation.x = Math.PI;
     if (NET.carried) { player.legL.rotation.x = Math.sin(elapsed * 14) * 0.7; player.legR.rotation.x = -player.legL.rotation.x; }
 
@@ -1497,6 +1483,17 @@ function tick() {
       });
     }
 
+    // god stomp: if the giant god walks over you, you're sent to detention
+    if (S.running && NET.god && !NET.isGod && !(S.detainedUntil > elapsed) && elapsed > (S.stompCd || 0)) {
+      const god = NET.remotes.get(NET.god.id);
+      if (god && god.g.position.y < 1.5 && Math.hypot(god.g.position.x - P.x, god.g.position.z - P.z) < 0.55 * god.g.scale.x) sendToDetention(god.name);
+    }
+    // the god squashes NPCs flat just by walking over them
+    if (NET.isGod) npcs.forEach(n => { if (!(n.flatT > 0) && Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) < 0.55 * player.g.scale.x) { n.flatT = 3; pop('*SQUISH*', '#ff2a2a', n.g.position); } });
+    // serving detention: walking out just puts you back in your seat
+    if (S.detainedUntil > elapsed && roomOf(P) !== 'detention') { teleport(DETENTION.x, DETENTION.z, 0, Math.PI); pop('"Nice try. Sit back down."', '#1f8a5a', P); }
+    if (S.detainedUntil && S.detainedUntil <= elapsed) { S.detainedUntil = 0; S.stompCd = elapsed + 6; flash('🔓 DETENTION OVER · you\'re free'); }
+
     // hall monitors: out of the classroom during class = lose 75% of your aura (ghost mode hides you)
     if (S.running && PERIODS[S.period].id === 'class') {
       const myRoom = roomOf(P), out = myRoom !== 'classroom', hidden = (NET.role === 'admin' && $('aGhost').checked) || S.boost.pass;
@@ -1547,6 +1544,7 @@ function tick() {
     if (!S.dialog && !S.battle) {
       const n = nearestNpc(), st = nearStation(), door = !n && !st && nearDoor(), seat = !S.sit && nearSeat();
       if (S.dorm) msg = $('shop').style.display === 'flex' ? '' : dormPrompt();
+      else if (S.detainedUntil > elapsed) msg = `⛔ Detention · ${Math.ceil(S.detainedUntil - elapsed)}s left · think about what you did`;
       else if (S.busy) msg = 'Looksmaxxing in progress...';
       else if (mewing) msg = 'Mewing 🤫 · looks XP every 2s · walking slower';
       else if (n) msg = elapsed - n.lastTalk < 25 ? `<kbd>E</kbd> ${n.name} (you just talked... don't be clingy)` : `<kbd>E</kbd> talk to ${n.name} · ${TYPES[n.type].name}${n.type !== 'teacher' && elapsed - (n.lastBattle || -999) >= 45 ? ' · <kbd>B</kbd> aura battle' : ''}${iAmBig() && elapsed - (n.lastWedgie || -999) >= 30 ? ' · <kbd>X</kbd> wedgie' : ''}`;
@@ -1554,7 +1552,7 @@ function tick() {
       else if (st) msg = stationReady(st) ? `<kbd>E</kbd> ${st.label} (+${st.xp} looks XP)` : `${st.label} · ready in ${Math.ceil(S.cds[st.id] - elapsed)}s`;
       else if (door) msg = `<kbd>E</kbd> ${door.label}`;
       else if (nearDive()) msg = S.diveCd > elapsed ? `Diving board · ready in ${Math.ceil(S.diveCd - elapsed)}s` : '<kbd>E</kbd> dive off the board (crowds boost it, don\'t belly flop)';
-      else if (onDeck()) msg = S.flexCd > elapsed ? `Shirtless on the deck · flex ready in ${Math.ceil(S.flexCd - elapsed)}s` : '<kbd>F</kbd> flex your abs, biceps &amp; calves for the pool crowd';
+      else if (onDeck()) msg = S.flexCd > elapsed ? `Pool deck · pose ready in ${Math.ceil(S.flexCd - elapsed)}s` : '<kbd>F</kbd> strike a pose for the pool crowd';
       else if (inPool(P.x, P.z)) msg = 'Swimming 🏊 · laps give looks XP · walk out at the edge to climb out';
       else if (nearBoard()) msg = S.boardCd > 0 ? `Board · ready in ${Math.ceil(S.boardCd)}s` : '<kbd>E</kbd> solve the problem on the board (risky, crowds boost it)';
       else if (seat) msg = seat.kind === 'desk' ? `<kbd>F</kbd> sit at this desk${seat.back ? ' (back row = cooler)' : ''}` : seat.popular ? '<kbd>F</kbd> sit at the popular table (1000+ aura or get rejected)' : '<kbd>F</kbd> sit at this table';
@@ -1569,6 +1567,12 @@ function tick() {
 
   npcs.forEach(n => {
     const pos = n.g.position; let moving = false;
+    if (n.flatT > 0) {
+      // squashed flat by a god for a few seconds, then pop back up
+      n.flatT -= dt; n.g.scale.y = n.g.scale.x * 0.15;
+      if (n.flatT <= 0) { applyScales(); pop('*boing*', '#fff', pos); }
+      return;
+    }
     if (n.zapT > 0) {
       n.zapT -= dt; n.g.rotation.y += dt * 18;
       pos.y = n.zapT > 0 ? Math.sin((1.2 - n.zapT) / 1.2 * Math.PI) * 1.5 : 0;
@@ -1604,7 +1608,6 @@ function tick() {
     const g = r.g.position, k = Math.min(1, dt * 10);
     const mv = Math.hypot(r.tx - g.x, r.tz - g.z) > 0.05;
     g.x += (r.tx - g.x) * k; g.y += (r.ty - g.y) * k; g.z += (r.tz - g.z) * k;
-    setShirtless(r, roomOf(g) === 'pool');
     r.g.rotation.y = r.ry;
     animateWalk(r, mv || r.anim, dt);
     const fly = r.fx && r.fx.fly; r.armL.rotation.z = fly ? 1.2 : 0; r.armR.rotation.z = fly ? -1.2 : 0;
@@ -1929,7 +1932,7 @@ function setGod(g) {
   const was = NET.isGod; NET.god = g || null; NET.isGod = !!g && g.id === NET.id;
   $('vignette').style.display = g ? 'block' : 'none';
   $('godTag').style.display = g ? 'block' : 'none';
-  if (g) $('godTag').textContent = NET.isGod ? '⚡ YOU ARE A GOD · L lasers · Shift + mouse to aim · V fly · G grab' : `⚠ GOD MODE · ${g.name} can do anything`;
+  if (g) $('godTag').textContent = NET.isGod ? '⚡ YOU ARE A GOD · walk over people to stomp them · L lasers · V fly · G grab' : `⚠ GOD MODE · ${g.name} can do anything · don't get stepped on`;
   if (NET.isGod && !was) flash('⚡ YOU HAVE BEEN MADE A GOD');
   if (was && !NET.isGod && !has('powers')) { NET.fx = { laser: false, fly: false }; applyFx(player, NET.fx); NET.carrying = null; }
 }
