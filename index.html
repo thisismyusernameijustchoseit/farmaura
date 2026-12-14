@@ -118,6 +118,109 @@
 </style>
 </head>
 <body>
+<!-- the terminal at the start: a plain-looking shell that only opens the page when someone types their access code -->
+<style>
+  #term{position:fixed;inset:0;z-index:99999;display:none;background:#300a24;color:#fff;font:15px/1.4 "Ubuntu Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;padding:6px 10px;overflow-y:auto;cursor:text;text-align:left}
+  #term pre{margin:0;font:inherit;white-space:pre-wrap;word-break:break-all;color:inherit;background:none}
+  #term .tl{display:flex}
+  #term input{flex:1;min-width:0;width:auto;background:transparent;border:0;border-radius:0;box-shadow:none;outline:0;color:inherit;font:inherit;padding:0;margin:0;caret-color:#fff}
+  #term .u{color:#8ae234;font-weight:bold} #term .d{color:#729fcf;font-weight:bold}
+</style>
+<div id="term"><pre id="termOut"></pre><div class="tl"><pre id="termPs"></pre><input id="termIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="terminal"></div></div>
+<script>
+const TERM = (() => {
+  const KEY = 'auraGate', el = id => document.getElementById(id);
+  const t = el('term'), out = el('termOut'), inp = el('termIn'), psEl = el('termPs');
+  const PS = '<span class="u">admin@vmwareubuntu</span>:<span class="d">~</span>$ ';
+  const KERNEL = '5.15.0-105-generic';
+  const DIRS = ['Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Public', 'snap', 'Templates', 'Videos'];
+  const h = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const p2 = n => String(n).padStart(2, '0');
+  const stamp = d => { const [dow, mon, day] = d.toDateString().split(' '); return `${dow} ${mon} ${day.padStart(2)} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+  const tz = d => { try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(d).find(x => x.type === 'timeZoneName').value; } catch { return 'UTC'; } };
+  const say = s => out.insertAdjacentHTML('beforeend', h(s) + '\n');
+  const scroll = () => { t.scrollTop = t.scrollHeight; };
+  let page = 'game', server = '', onOpen = null, title = document.title, hist = [], busy = false, readyGo;
+  const isReady = new Promise(r => readyGo = r);
+
+  function banner() {
+    const last = new Date(Date.now() - 864e5 - Math.random() * 864e5 * 2);
+    out.innerHTML = '';
+    say(`Welcome to Ubuntu 22.04.4 LTS (GNU/Linux ${KERNEL} x86_64)\n\n * Documentation:  https://help.ubuntu.com\n * Management:     https://landscape.canonical.com\n * Support:        https://ubuntu.com/pro\n\nLast login: ${stamp(last)} ${last.getFullYear()} from 10.0.4.17`);
+  }
+  async function run(line) {
+    out.insertAdjacentHTML('beforeend', PS + h(line) + '\n');
+    const [cmd, ...args] = line.trim().split(/\s+/).filter(Boolean), a = args.join(' ');
+    if (!cmd) return;
+    const last = args.filter(x => !x.startsWith('-')).pop(), dir = last && DIRS.includes(last.replace(/\/$/, ''));
+    const R = {
+      help: () => 'GNU bash, version 5.1.16(1)-release (x86_64-pc-linux-gnu)\nThese shell commands are defined internally.  Type `help\' to see this list.\n\n cd [-L|[-P [-e]] [-@]] [dir]          echo [-neE] [arg ...]\n exit [n]                              help [-dms] [pattern ...]\n history [-c] [-d offset] [n]          pwd [-LP]',
+      ls: () => !last ? DIRS.join('  ') : dir ? null : `ls: cannot access '${last}': No such file or directory`,
+      pwd: () => '/home/admin', whoami: () => 'admin', hostname: () => 'vmwareubuntu',
+      id: () => 'uid=1000(admin) gid=1000(admin) groups=1000(admin),24(cdrom),46(plugdev)',
+      date: () => { const d = new Date(); return `${stamp(d)} ${tz(d)} ${d.getFullYear()}`; },
+      echo: () => a.replace(/^(["'])(.*)\1$/, '$2'),
+      clear: () => { out.innerHTML = ''; return null; },
+      cd: () => !last || last === '~' || last === '.' || dir ? null : `bash: cd: ${last}: No such file or directory`,
+      cat: () => last ? `cat: ${last}: No such file or directory` : null,
+      rm: () => last ? `rm: cannot remove '${last}': No such file or directory` : 'rm: missing operand',
+      mkdir: () => last ? `mkdir: cannot create directory '${last}': Permission denied` : 'mkdir: missing operand',
+      touch: () => last ? `touch: cannot touch '${last}': Permission denied` : 'touch: missing file operand',
+      uname: () => args.includes('-a') ? `Linux vmwareubuntu ${KERNEL} #115-Ubuntu SMP Mon Apr 15 09:52:04 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux` : 'Linux',
+      sudo: () => args.length ? 'admin is not in the sudoers file.  This incident will be reported.' : 'usage: sudo -h | -K | -k | -V\nusage: sudo -v [-AknS] [-g group] [-h host] [-p prompt] [-u user]',
+      su: () => 'Password: \nsu: Authentication failure',
+      history: () => hist.map((c, i) => `${String(i + 1).padStart(5)}  ${c}`).join('\n') || null,
+      exit: () => { say('logout'); busy = true; setTimeout(() => { busy = false; banner(); scroll(); }, 700); return null; },
+    };
+    R.logout = R.exit; R.dir = R.ls;
+    if (R[cmd]) { hist.push(line.trim()); const r = R[cmd](); if (r != null) say(r); return; }
+    // anything else might be an access code. If it isn't, it's just a command that doesn't exist
+    if (args.length || cmd.length > 64) return say(`${cmd}: command not found`);
+    busy = true; psEl.style.visibility = 'hidden';
+    await isReady;
+    let j = null;
+    try {
+      if (server) {
+        const r = await fetch(server + '/api/gate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: cmd, page }) });
+        if (r.ok) j = await r.json();
+      }
+    } catch {}
+    busy = false; psEl.style.visibility = '';
+    if (!j || !j.gate) return say(`${cmd}: command not found`);
+    sessionStorage.setItem(KEY, JSON.stringify({ gate: j.gate, user: j.username || '' }));
+    close();
+    if (onOpen) onOpen(j);
+  }
+  inp.addEventListener('keydown', async e => {
+    e.stopPropagation();
+    if (busy) return e.preventDefault();
+    if (e.key === 'Enter') { const v = inp.value; inp.value = ''; await run(v); scroll(); inp.focus(); }
+    else if (e.ctrlKey && e.key === 'c') { e.preventDefault(); out.insertAdjacentHTML('beforeend', PS + h(inp.value) + '^C\n'); inp.value = ''; scroll(); }
+    else if (e.ctrlKey && e.key === 'l') { e.preventDefault(); out.innerHTML = ''; }
+    else if (e.key === 'Tab') e.preventDefault();
+  });
+  ['keyup', 'keypress'].forEach(k => inp.addEventListener(k, e => e.stopPropagation()));
+  t.addEventListener('mouseup', () => { if (!String(getSelection())) inp.focus(); });
+
+  function show() {
+    title = document.title; document.title = 'admin@vmwareubuntu: ~';
+    psEl.innerHTML = PS; inp.value = ''; banner();
+    t.style.display = 'block'; inp.focus();
+  }
+  function close() { t.style.display = 'none'; out.innerHTML = ''; hist = []; document.title = title; }
+  const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  return {
+    // the page calls this once it knows its server; codes typed before then wait for it
+    ready(o) { page = o.page; server = o.server; onOpen = o.onOpen; readyGo(); },
+    skip() { if (t.style.display === 'block') close(); readyGo(); },
+    show, gate: () => saved().gate || '', user: () => saved().user || '',
+    set: (gate, user) => sessionStorage.setItem(KEY, JSON.stringify({ gate, user })),
+    forget: () => sessionStorage.removeItem(KEY),
+  };
+})();
+// show it straight away, before the rest of the page loads
+if (!TERM.gate() && !window.__auraDev) TERM.show();
+</script>
 <div id="stage"></div>
 
 <div id="hud" class="card">
@@ -1748,12 +1851,21 @@ function applyPending() {
 async function api(path, body) {
   const r = await fetch(SERVER + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', ...(NET.token ? { authorization: 'Bearer ' + NET.token } : {}) },
+    headers: { 'content-type': 'application/json', 'x-gate': TERM.gate(), ...(NET.token ? { authorization: 'Bearer ' + NET.token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
+  if (!r.ok && j.gate) gateLost(j.error, path);
   if (!r.ok) throw new Error(j.error || 'Could not reach the server');
   return j;
+}
+// the access code stopped working (expired after 12 hours or turned off): back to the terminal.
+// a code for a different account just means logging in with the right account
+function gateLost(msg, path) {
+  const other = /different account/i.test(msg);
+  if (window.__auraDev || (other && /^\/api\/(login|register|pwrequest)$/.test(path))) return;
+  if (other) localStorage.removeItem('auraToken'); else TERM.forget();
+  location.reload();
 }
 const send = m => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); };
 const audience = range => npcs.filter(n => n.g.position.distanceTo(player.g.position) < range).length
@@ -1835,7 +1947,7 @@ function applyGift(g) {
 }
 
 function connectWS() {
-  const ws = new WebSocket(SERVER.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(NET.token));
+  const ws = new WebSocket(SERVER.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(NET.token) + '&gate=' + encodeURIComponent(TERM.gate()));
   NET.ws = ws; NET.banned = false;
   let opened = false;
   ws.onopen = () => { opened = true; NET.fails = 0; };
@@ -1881,6 +1993,7 @@ function onNet(m) {
   if (m.t === 'reset') { S.aura = 0; S.best = 0; if (NET.acct) NET.acct.best = 0; updateHud(); flash('SCORES RESET BY THE ADMIN'); }
   if (m.t === 'carried') { NET.carried = m.on; if (!m.on) player.g.position.y = 0; flash(m.on ? 'YOU GOT PICKED UP 😳' : 'PUT DOWN'); }
   if (m.t === 'banned') {
+    if (m.gate) { TERM.forget(); return location.reload(); } // their access code was turned off
     NET.banned = true; NET.online = false; localStorage.removeItem('auraToken');
     S.running = false; ['start', 'end'].forEach(id => $(id).style.display = 'none');
     const why = m.reason ? ` Reason: ${m.reason}` : '';
@@ -2020,7 +2133,7 @@ async function afterLogin() {
 async function doAuth(kind) {
   $('loginErr').textContent = ''; $('loginErr').style.color = '';
   try {
-    const j = await api('/api/' + kind, { username: $('lu').value.trim(), password: $('lp').value });
+    const j = await api('/api/' + kind, { username: $('lu').value.trim(), password: $('lp').value, gate: TERM.gate(), page: 'game' });
     if (j.pending) { $('loginErr').style.color = '#1f8a5a'; $('loginErr').textContent = j.message; return; }
     NET.token = j.token; localStorage.setItem('auraToken', j.token);
     await afterLogin();
@@ -2034,7 +2147,7 @@ $('forgotSend').onclick = async () => {
   const msg = $('forgotMsg'), pw = $('fp').value; msg.style.color = '#ff4f7b';
   if (pw !== $('fp2').value) return msg.textContent = 'The two passwords don\'t match.';
   try {
-    const j = await api('/api/pwrequest', { username: $('fu').value.trim(), password: pw, note: $('fnote').value.trim() });
+    const j = await api('/api/pwrequest', { username: $('fu').value.trim(), password: pw, note: $('fnote').value.trim(), gate: TERM.gate() });
     msg.style.color = '#1f8a5a'; msg.textContent = j.message; $('fp').value = $('fp2').value = '';
   } catch (e) { msg.textContent = e.message; }
 };
@@ -2045,6 +2158,7 @@ async function boot() {
     ['lu', 'lp', 'loginBtn', 'signupBtn'].forEach(id => $(id).disabled = true);
     $('offlineBtn').textContent = 'play offline';
   } else if (NET.token) { try { return await afterLogin(); } catch { localStorage.removeItem('auraToken'); NET.token = null; } }
+  if (TERM.user() && !$('lu').value) $('lu').value = TERM.user();
   $('login').style.display = 'flex';
 }
 
@@ -2077,7 +2191,10 @@ reset();
 renderSkinPickers();
 renderDaily();
 tick();
-boot();
+// nothing starts until the terminal gets a working access code
+if (!SERVER || window.__auraDev) { TERM.skip(); boot(); }
+else if (TERM.gate()) boot();
+else TERM.ready({ page: 'game', server: SERVER, onOpen: boot });
 </script>
 </body>
 </html>
