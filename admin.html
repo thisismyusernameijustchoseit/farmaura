@@ -112,7 +112,10 @@
 <div id="term"><pre id="termOut"></pre><div class="tl"><pre id="termPs"></pre><input id="termIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="terminal"></div></div>
 <script>
 const TERM = (() => {
-  const KEY = 'auraGate', el = id => document.getElementById(id);
+  // the unlock only lives in this page's memory: every reload, new tab or saved login starts at the terminal again
+  const el = id => document.getElementById(id);
+  let pass = {};
+  try { sessionStorage.removeItem('auraGate'); } catch {}
   const t = el('term'), out = el('termOut'), inp = el('termIn'), psEl = el('termPs');
   const PS = '<span class="u">admin@vmwareubuntu</span>:<span class="d">~</span>$ ';
   const KERNEL = '5.15.0-105-generic';
@@ -125,6 +128,36 @@ const TERM = (() => {
   const scroll = () => { t.scrollTop = t.scrollHeight; };
   let page = 'game', server = '', onOpen = null, title = document.title, hist = [], busy = false, readyGo;
   const isReady = new Promise(r => readyGo = r);
+  // what device this is, for the access log: make and model, system, browser and screen size.
+  // browsers never share the name someone gave their device (like "Sam's iPhone"), so that can't be recorded
+  const MAKERS = [[/^SM-|^Galaxy/i, 'Samsung'], [/^Pixel/i, 'Google'], [/^(Redmi|POCO|Mi |M2\d{3})/i, 'Xiaomi'], [/^(CPH|OPPO)/i, 'OPPO'],
+    [/^(V2\d{3}|vivo)/i, 'vivo'], [/^RMX/i, 'realme'], [/^OnePlus/i, 'OnePlus'], [/^(moto|XT\d)/i, 'Motorola'], [/^HUAWEI/i, 'Huawei'],
+    [/^(Nokia|TA-\d)/i, 'Nokia'], [/^(LM-|LG)/i, 'LG'], [/^(KF|Kindle)/i, 'Amazon'], [/^Lenovo/i, 'Lenovo']];
+  function guessDevice(model = '', pv = '') {
+    const ua = navigator.userAgent, m = r => (ua.match(r) || [])[1] || '';
+    let hw = 'Unknown device', os = '';
+    if (/iPhone/.test(ua)) { hw = 'Apple iPhone'; os = 'iOS ' + m(/OS (\d+[_\d]*)/).replace(/_/g, '.'); }
+    else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) { hw = 'Apple iPad'; os = 'iPadOS ' + (m(/OS (\d+[_\d]*)/) || m(/Version\/([\d.]+)/)).replace(/_/g, '.'); }
+    else if (/Macintosh/.test(ua)) { hw = 'Apple Mac'; os = 'macOS'; }
+    else if (/Android/.test(ua)) {
+      // newer Chrome hides the model in the browser string ("K"), so it comes from the model hint instead
+      const name = (model || m(/Android [\d.]+; ([^;)]+?)(?: Build\/|\))/)).trim();
+      const maker = name && name !== 'K' && (MAKERS.find(([r]) => r.test(name)) || [])[1];
+      hw = !name || name === 'K' ? 'Android device' : (maker && !name.toLowerCase().startsWith(maker.toLowerCase()) ? maker + ' ' : '') + name;
+      os = 'Android ' + (pv.split('.')[0] || m(/Android ([\d.]+)/));
+    }
+    else if (/CrOS/.test(ua)) { hw = 'Chromebook'; os = 'ChromeOS'; }
+    else if (/Windows/.test(ua)) { hw = 'Windows PC'; os = parseInt(pv) >= 13 ? 'Windows 11' : 'Windows'; }
+    else if (/Linux/.test(ua)) { hw = 'Linux PC'; os = 'Linux'; }
+    const br = /Edg/.test(ua) ? 'Edge' : /OPR|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
+      : /CriOS|Chrome/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
+    return [hw, os.trim(), br, `${screen.width}x${screen.height}`].filter(Boolean).join(' | ').replace(/[^\x20-\x7e]/g, '');
+  }
+  let dev = guessDevice();
+  const uad = navigator.userAgentData;
+  const devReady = uad && uad.getHighEntropyValues
+    ? uad.getHighEntropyValues(['model', 'platformVersion']).then(v => { dev = guessDevice(v.model, v.platformVersion); }).catch(() => {})
+    : Promise.resolve();
 
   function banner() {
     const last = new Date(Date.now() - 864e5 - Math.random() * 864e5 * 2);
@@ -160,17 +193,17 @@ const TERM = (() => {
     // anything else might be an access code. If it isn't, it's just a command that doesn't exist
     if (args.length || cmd.length > 64) return say(`${cmd}: command not found`);
     busy = true; psEl.style.visibility = 'hidden';
-    await isReady;
+    await isReady; await devReady;
     let j = null;
     try {
       if (server) {
-        const r = await fetch(server + '/api/gate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: cmd, page }) });
+        const r = await fetch(server + '/api/gate', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': dev }, body: JSON.stringify({ code: cmd, page }) });
         if (r.ok) j = await r.json();
       }
     } catch {}
     busy = false; psEl.style.visibility = '';
     if (!j || !j.gate) return say(`${cmd}: command not found`);
-    sessionStorage.setItem(KEY, JSON.stringify({ gate: j.gate, user: j.username || '' }));
+    pass = { gate: j.gate, user: j.username || '' };
     close();
     if (onOpen) onOpen(j);
   }
@@ -191,16 +224,17 @@ const TERM = (() => {
     t.style.display = 'block'; inp.focus();
   }
   function close() { t.style.display = 'none'; out.innerHTML = ''; hist = []; document.title = title; }
-  const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
   return {
     // the page calls this once it knows its server; codes typed before then wait for it
     ready(o) { page = o.page; server = o.server; onOpen = o.onOpen; readyGo(); },
     skip() { if (t.style.display === 'block') close(); readyGo(); },
-    show, gate: () => saved().gate || '', user: () => saved().user || '',
-    set: (gate, user) => sessionStorage.setItem(KEY, JSON.stringify({ gate, user })),
-    forget: () => sessionStorage.removeItem(KEY),
+    show, gate: () => pass.gate || '', user: () => pass.user || '', device: () => dev,
+    set: (gate, user) => { pass = { gate, user }; },
+    forget: () => { pass = {}; },
   };
 })();
+// coming back with the back button can restore an unlocked page from the browser's memory, so load it fresh
+addEventListener('pageshow', e => { if (e.persisted && !window.__auraDev) location.reload(); });
 // show it straight away, before the rest of the page loads
 if (!TERM.gate()) TERM.show();
 </script>
@@ -279,9 +313,9 @@ if (!TERM.gate()) TERM.show();
 
     <section class="card" id="logCard">
       <h2>Access log</h2>
-      <p class="sub">Every terminal attempt, login, sign-up and admin change, newest first (the latest 300). Wrong terminal codes are never saved, only how long they were.</p>
+      <p class="sub">Every terminal attempt, login, sign-up and admin change, newest first (the latest 300), with the device it came from. Wrong terminal codes are never saved, only how long they were.</p>
       <div class="tools">
-        <input type="search" id="logSearch" placeholder="Search the log (username, event, IP)">
+        <input type="search" id="logSearch" placeholder="Search the log (username, event, IP, device like iPhone)">
         <div class="chips" id="logFilters">
           <button class="chip on" data-lf="all">All</button>
           <button class="chip" data-lf="terminal">Terminal</button>
@@ -344,7 +378,7 @@ function timeLeft(until) {
 async function api(path, body) {
   const r = await fetch(SERVER + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', 'x-gate': TERM.gate(), ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    headers: { 'content-type': 'application/json', 'x-gate': TERM.gate(), 'x-device': TERM.device(), ...(token ? { authorization: 'Bearer ' + token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
@@ -436,19 +470,19 @@ function renderCodes() {
       <button data-act="copyCode">📋 Copy</button> <button data-act="hideCode">Done</button><br>
       Send it to them privately. They type it into the terminal (it only works for their account). You won't see it again.</div>` : '';
   $('codeList').innerHTML = list.length ? list.map(c => `<div class="pend"><b>${esc(c.username)}${c.account ? '' : ' <span class="tag pending">no account yet</span>'}
-      <span class="meta" style="font-weight:normal;display:block;font-size:12px;opacity:.7">${c.label ? '“' + esc(c.label) + '” · ' : ''}made by ${esc(c.created_by)} ${when(c.created_at)} · used ${c.uses}× · last ${when(c.last_used)}</span></b>
+      <span class="meta" style="font-weight:normal;display:block;font-size:12px;opacity:.7">${c.label ? '“' + esc(c.label) + '” · ' : ''}made by ${esc(c.created_by)} ${when(c.created_at)} · used ${c.uses}× · last ${when(c.last_used)}${c.last_device ? `<br>📱 last device: ${esc(c.last_device)}` : ""}</span></b>
       <button class="danger" data-act="codeRevoke" data-id="${c.id}" data-u="${esc(c.username)}">Turn off</button></div>`).join('')
     : '';
 }
 function renderLog() {
   if (!codes) return;
   const q = $('logSearch').value.trim().toLowerCase(), pick = LOG_GROUPS[logFilter];
-  const rows = codes.log.filter(r => (!pick || pick(r.event)) && (!q || [r.username, r.event, r.detail, r.ip, (EVENTS[r.event] || [])[1]].join(' ').toLowerCase().includes(q)));
+  const rows = codes.log.filter(r => (!pick || pick(r.event)) && (!q || [r.username, r.event, r.detail, r.ip, r.device, (EVENTS[r.event] || [])[1]].join(' ').toLowerCase().includes(q)));
   $('logList').innerHTML = rows.length ? rows.map(r => {
     const [icon, text] = EVENTS[r.event] || ['•', r.event];
     return `<div class="logrow${BAD.includes(r.event) ? ' bad' : ''}"><span class="when">${new Date(r.at).toLocaleString()}</span>
       <span>${icon} <b>${r.username ? esc(r.username) : '<i style="opacity:.6">unknown</i>'}</b> · ${esc(text)}
-      <span class="meta">${esc([r.detail, r.ip && 'IP ' + r.ip].filter(Boolean).join(' · '))}</span></span></div>`;
+      <span class="meta">${esc([r.detail, r.ip && 'IP ' + r.ip].filter(Boolean).join(' · '))}</span>${r.device ? `<span class="meta" style="display:block">📱 ${esc(r.device)}</span>` : ""}</span></div>`;
   }).join('') : '<div class="empty">Nothing in the log matches.</div>';
 }
 $('codeMake').onclick = async () => {
