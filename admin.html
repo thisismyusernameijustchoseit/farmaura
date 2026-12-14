@@ -85,12 +85,125 @@
   .banwhy{color:var(--hot);opacity:1}
 
   #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);padding:10px 18px;background:var(--ink);color:var(--paper);border-radius:12px;font-size:15px;transition:transform .25s;z-index:10;max-width:90vw}
+  .fresh{margin:10px 0;padding:12px;border:2px solid var(--ink);border-radius:12px;background:#eaffd8;font-size:14px}
+  .fresh code{display:inline-block;font-size:20px;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:3px 10px;margin:6px 6px 6px 0;user-select:all}
+  .warn{margin:10px 0;padding:10px 12px;border:2px dashed var(--hot);border-radius:12px;background:#fff0f3;font-size:14px}
+  #logCard{margin-top:22px}
+  #logList{max-height:560px;overflow-y:auto}
+  .logrow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:7px 0;border-top:1px dashed #ddd;font-size:14px}
+  .logrow:first-child{border-top:0}
+  .logrow .when{font-size:12px;opacity:.65;padding-top:2px}
+  .logrow.bad{color:#b0173f}
+  @media (max-width:560px){.logrow{grid-template-columns:minmax(0,1fr);gap:2px}}
   #toast.show{transform:translateX(-50%) translateY(0)}
   #toast.bad{background:var(--hot)}
   a{color:var(--ink)}
 </style>
 </head>
 <body>
+<!-- the terminal at the start: a plain-looking shell that only opens the page when someone types their access code -->
+<style>
+  #term{position:fixed;inset:0;z-index:99999;display:none;background:#300a24;color:#fff;font:15px/1.4 "Ubuntu Mono","DejaVu Sans Mono","Liberation Mono",Menlo,Consolas,monospace;padding:6px 10px;overflow-y:auto;cursor:text;text-align:left}
+  #term pre{margin:0;font:inherit;white-space:pre-wrap;word-break:break-all;color:inherit;background:none}
+  #term .tl{display:flex}
+  #term input{flex:1;min-width:0;width:auto;background:transparent;border:0;border-radius:0;box-shadow:none;outline:0;color:inherit;font:inherit;padding:0;margin:0;caret-color:#fff}
+  #term .u{color:#8ae234;font-weight:bold} #term .d{color:#729fcf;font-weight:bold}
+</style>
+<div id="term"><pre id="termOut"></pre><div class="tl"><pre id="termPs"></pre><input id="termIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="terminal"></div></div>
+<script>
+const TERM = (() => {
+  const KEY = 'auraGate', el = id => document.getElementById(id);
+  const t = el('term'), out = el('termOut'), inp = el('termIn'), psEl = el('termPs');
+  const PS = '<span class="u">admin@vmwareubuntu</span>:<span class="d">~</span>$ ';
+  const KERNEL = '5.15.0-105-generic';
+  const DIRS = ['Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Public', 'snap', 'Templates', 'Videos'];
+  const h = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const p2 = n => String(n).padStart(2, '0');
+  const stamp = d => { const [dow, mon, day] = d.toDateString().split(' '); return `${dow} ${mon} ${day.padStart(2)} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+  const tz = d => { try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(d).find(x => x.type === 'timeZoneName').value; } catch { return 'UTC'; } };
+  const say = s => out.insertAdjacentHTML('beforeend', h(s) + '\n');
+  const scroll = () => { t.scrollTop = t.scrollHeight; };
+  let page = 'game', server = '', onOpen = null, title = document.title, hist = [], busy = false, readyGo;
+  const isReady = new Promise(r => readyGo = r);
+
+  function banner() {
+    const last = new Date(Date.now() - 864e5 - Math.random() * 864e5 * 2);
+    out.innerHTML = '';
+    say(`Welcome to Ubuntu 22.04.4 LTS (GNU/Linux ${KERNEL} x86_64)\n\n * Documentation:  https://help.ubuntu.com\n * Management:     https://landscape.canonical.com\n * Support:        https://ubuntu.com/pro\n\nLast login: ${stamp(last)} ${last.getFullYear()} from 10.0.4.17`);
+  }
+  async function run(line) {
+    out.insertAdjacentHTML('beforeend', PS + h(line) + '\n');
+    const [cmd, ...args] = line.trim().split(/\s+/).filter(Boolean), a = args.join(' ');
+    if (!cmd) return;
+    const last = args.filter(x => !x.startsWith('-')).pop(), dir = last && DIRS.includes(last.replace(/\/$/, ''));
+    const R = {
+      help: () => 'GNU bash, version 5.1.16(1)-release (x86_64-pc-linux-gnu)\nThese shell commands are defined internally.  Type `help\' to see this list.\n\n cd [-L|[-P [-e]] [-@]] [dir]          echo [-neE] [arg ...]\n exit [n]                              help [-dms] [pattern ...]\n history [-c] [-d offset] [n]          pwd [-LP]',
+      ls: () => !last ? DIRS.join('  ') : dir ? null : `ls: cannot access '${last}': No such file or directory`,
+      pwd: () => '/home/admin', whoami: () => 'admin', hostname: () => 'vmwareubuntu',
+      id: () => 'uid=1000(admin) gid=1000(admin) groups=1000(admin),24(cdrom),46(plugdev)',
+      date: () => { const d = new Date(); return `${stamp(d)} ${tz(d)} ${d.getFullYear()}`; },
+      echo: () => a.replace(/^(["'])(.*)\1$/, '$2'),
+      clear: () => { out.innerHTML = ''; return null; },
+      cd: () => !last || last === '~' || last === '.' || dir ? null : `bash: cd: ${last}: No such file or directory`,
+      cat: () => last ? `cat: ${last}: No such file or directory` : null,
+      rm: () => last ? `rm: cannot remove '${last}': No such file or directory` : 'rm: missing operand',
+      mkdir: () => last ? `mkdir: cannot create directory '${last}': Permission denied` : 'mkdir: missing operand',
+      touch: () => last ? `touch: cannot touch '${last}': Permission denied` : 'touch: missing file operand',
+      uname: () => args.includes('-a') ? `Linux vmwareubuntu ${KERNEL} #115-Ubuntu SMP Mon Apr 15 09:52:04 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux` : 'Linux',
+      sudo: () => args.length ? 'admin is not in the sudoers file.  This incident will be reported.' : 'usage: sudo -h | -K | -k | -V\nusage: sudo -v [-AknS] [-g group] [-h host] [-p prompt] [-u user]',
+      su: () => 'Password: \nsu: Authentication failure',
+      history: () => hist.map((c, i) => `${String(i + 1).padStart(5)}  ${c}`).join('\n') || null,
+      exit: () => { say('logout'); busy = true; setTimeout(() => { busy = false; banner(); scroll(); }, 700); return null; },
+    };
+    R.logout = R.exit; R.dir = R.ls;
+    if (R[cmd]) { hist.push(line.trim()); const r = R[cmd](); if (r != null) say(r); return; }
+    // anything else might be an access code. If it isn't, it's just a command that doesn't exist
+    if (args.length || cmd.length > 64) return say(`${cmd}: command not found`);
+    busy = true; psEl.style.visibility = 'hidden';
+    await isReady;
+    let j = null;
+    try {
+      if (server) {
+        const r = await fetch(server + '/api/gate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: cmd, page }) });
+        if (r.ok) j = await r.json();
+      }
+    } catch {}
+    busy = false; psEl.style.visibility = '';
+    if (!j || !j.gate) return say(`${cmd}: command not found`);
+    sessionStorage.setItem(KEY, JSON.stringify({ gate: j.gate, user: j.username || '' }));
+    close();
+    if (onOpen) onOpen(j);
+  }
+  inp.addEventListener('keydown', async e => {
+    e.stopPropagation();
+    if (busy) return e.preventDefault();
+    if (e.key === 'Enter') { const v = inp.value; inp.value = ''; await run(v); scroll(); inp.focus(); }
+    else if (e.ctrlKey && e.key === 'c') { e.preventDefault(); out.insertAdjacentHTML('beforeend', PS + h(inp.value) + '^C\n'); inp.value = ''; scroll(); }
+    else if (e.ctrlKey && e.key === 'l') { e.preventDefault(); out.innerHTML = ''; }
+    else if (e.key === 'Tab') e.preventDefault();
+  });
+  ['keyup', 'keypress'].forEach(k => inp.addEventListener(k, e => e.stopPropagation()));
+  t.addEventListener('mouseup', () => { if (!String(getSelection())) inp.focus(); });
+
+  function show() {
+    title = document.title; document.title = 'admin@vmwareubuntu: ~';
+    psEl.innerHTML = PS; inp.value = ''; banner();
+    t.style.display = 'block'; inp.focus();
+  }
+  function close() { t.style.display = 'none'; out.innerHTML = ''; hist = []; document.title = title; }
+  const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  return {
+    // the page calls this once it knows its server; codes typed before then wait for it
+    ready(o) { page = o.page; server = o.server; onOpen = o.onOpen; readyGo(); },
+    skip() { if (t.style.display === 'block') close(); readyGo(); },
+    show, gate: () => saved().gate || '', user: () => saved().user || '',
+    set: (gate, user) => sessionStorage.setItem(KEY, JSON.stringify({ gate, user })),
+    forget: () => sessionStorage.removeItem(KEY),
+  };
+})();
+// show it straight away, before the rest of the page loads
+if (!TERM.gate()) TERM.show();
+</script>
 <div class="wrap">
 
   <div id="login" class="card">
@@ -132,6 +245,20 @@
           <p class="sub">Players who forgot their password, with the new password they asked for. Approve to switch them to it. Check the note so you know it's really them. Requests (and the passwords in them) are deleted once you approve or reject.</p>
           <div id="pwReqs"></div>
         </section>
+
+        <section class="card" id="codeCard">
+          <h2>Access codes <span id="codeCount"></span></h2>
+          <p class="sub">The game and this dashboard both open on a plain terminal. Typing a code there is the only way in. Each code belongs to one account and only works for that account. A code is only shown once, right after you make it.</p>
+          <div id="codeWarn"></div>
+          <div class="banbox" style="background:#f4f0ff;margin-top:0">
+            <input type="text" id="codeUser" maxlength="16" placeholder="username the code is for">
+            <input type="text" id="codeLabel" maxlength="40" placeholder="label (optional, like &quot;Sam's laptop&quot;)">
+            <input type="text" id="codeOwn" maxlength="64" placeholder="your own code (optional, blank = random)">
+            <div class="acts"><button class="ok" id="codeMake">Make code</button></div>
+          </div>
+          <div id="codeNew"></div>
+          <div id="codeList" style="margin-top:10px"></div>
+        </section>
       </div>
 
       <section class="card">
@@ -149,6 +276,23 @@
         <div id="accounts"></div>
       </section>
     </div>
+
+    <section class="card" id="logCard">
+      <h2>Access log</h2>
+      <p class="sub">Every terminal attempt, login, sign-up and admin change, newest first (the latest 300). Wrong terminal codes are never saved, only how long they were.</p>
+      <div class="tools">
+        <input type="search" id="logSearch" placeholder="Search the log (username, event, IP)">
+        <div class="chips" id="logFilters">
+          <button class="chip on" data-lf="all">All</button>
+          <button class="chip" data-lf="terminal">Terminal</button>
+          <button class="chip" data-lf="logins">Logins</button>
+          <button class="chip" data-lf="admin">Admin changes</button>
+          <button class="chip" data-lf="bad">Failed</button>
+        </div>
+        <button id="logRefresh">↻ Refresh</button>
+      </div>
+      <div id="logList"></div>
+    </section>
   </div>
 </div>
 <div id="toast"></div>
@@ -171,10 +315,24 @@ const PERM_INFO = {
   delete: ['🗑 Delete accounts', 'Permanently remove accounts'],
   passwords: ['🔑 Change passwords', 'Set a new password for an account'],
   admins: ['🛡 Manage admins', 'Use this dashboard to change other admins\' permissions'],
+  codes: ['🔐 Access codes', 'Make and turn off terminal codes, and read the access log'],
 };
+// how each access log entry reads
+const EVENTS = {
+  gate_ok: ['🟢', 'Opened the terminal'], gate_fail: ['🔴', 'Typed a wrong terminal code'], gate_setup: ['🟡', 'Opened the terminal with the owner setup word'],
+  login: ['🔓', 'Logged in'], login_fail: ['⚠️', 'Failed to log in'], login_blocked: ['⛔', 'Tried to log in without the right access code'],
+  register: ['🆕', 'Signed up'], pw_request: ['🔑', 'Asked for a new password'],
+  code_created: ['➕', 'Made an access code'], code_revoked: ['➖', 'Turned off an access code'],
+  admin_ban: ['🔨', 'Banned / unbanned'], admin_perms: ['🛡', 'Changed permissions'], admin_password: ['🔑', 'Changed a password'],
+  admin_delete: ['🗑', 'Deleted an account'], admin_reset: ['🧹', 'Reset a score'], admin_approve: ['✅', 'Handled a sign-up'],
+  admin_pwrequest: ['🔑', 'Handled a password request'], admin_settings: ['⚙️', 'Changed sign-up settings'],
+};
+const BAD = ['gate_fail', 'login_fail', 'login_blocked'];
+const LOG_GROUPS = { terminal: e => e.startsWith('gate_'), logins: e => /^(login|register|pw_request)/.test(e), admin: e => /^(admin_|code_)/.test(e), bad: e => BAD.includes(e) };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = localStorage.getItem('auraHQToken'), data = null, filter = 'all', openPerms = null, openBan = null, openPw = null;
+let codes = null, fresh = null, logFilter = 'all';
 // easy-to-read passwords to hand to a player (no 0/O or 1/l mix-ups)
 const genPw = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; return [...crypto.getRandomValues(new Uint8Array(10))].map(n => c[n % c.length]).join(''); };
 const LENGTHS = [[0, 'Permanent ban'], [5, 'Timeout: 5 minutes'], [15, 'Timeout: 15 minutes'], [60, 'Timeout: 1 hour'], [1440, 'Timeout: 1 day'], [10080, 'Timeout: 1 week'], [43200, 'Timeout: 30 days']];
@@ -186,11 +344,13 @@ function timeLeft(until) {
 async function api(path, body) {
   const r = await fetch(SERVER + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    headers: { 'content-type': 'application/json', 'x-gate': TERM.gate(), ...(token ? { authorization: 'Bearer ' + token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error || 'Could not reach the server'); e.status = r.status; throw e; }
+  // the access code expired or was turned off: back to the terminal
+  if (!r.ok && j.gate && !/different account/i.test(j.error)) { TERM.forget(); location.reload(); }
+  if (!r.ok) { const e = new Error(j.error || 'Could not reach the server'); e.status = r.status; e.gate = !!j.gate; throw e; }
   return j;
 }
 let toastT;
@@ -201,7 +361,7 @@ const can = p => data && data.me.perms.includes(p);
 async function login() {
   $('loginErr').textContent = '';
   try {
-    const j = await api('/api/login', { username: $('lu').value.trim(), password: $('lp').value });
+    const j = await api('/api/login', { username: $('lu').value.trim(), password: $('lp').value, gate: TERM.gate(), page: 'admin' });
     token = j.token; localStorage.setItem('auraHQToken', token);
     await load();
   } catch (e) { $('loginErr').textContent = e.message; }
@@ -218,7 +378,9 @@ $('logout').onclick = e => { e.preventDefault(); logout(); };
 // ---------- data ----------
 async function load() {
   try { data = await api('/api/admin/overview'); }
-  catch (e) { return logout(e.status === 403 ? 'That account doesn\'t have admin permissions.' : e.message); }
+  catch (e) { return logout(e.status === 403 && !e.gate ? 'That account doesn\'t have admin permissions.' : e.message); }
+  codes = null;
+  if (can('codes')) try { codes = await api('/api/admin/codes'); } catch (e) { toast(e.message, true); }
   $('login').style.display = 'none'; $('dash').style.display = 'block';
   render();
 }
@@ -258,7 +420,53 @@ function render() {
   const list = data.users.filter(u => (!q || u.username.toLowerCase().includes(q)) &&
     (filter === 'all' || (filter === 'admins' && u.perms.length) || (filter === 'pending' && u.pending) || (filter === 'banned' && u.banned)));
   $('accounts').innerHTML = list.length ? list.map(acctRow).join('') : '<div class="empty">No accounts match.</div>';
+  renderCodes();
+  renderLog();
 }
+// ---------- access codes + log ----------
+const when = ms => ms ? new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'never';
+function renderCodes() {
+  $('codeCard').style.display = $('logCard').style.display = codes ? '' : 'none';
+  if (!codes) return;
+  const list = codes.codes;
+  $('codeCount').textContent = list.length ? `(${list.length})` : '';
+  $('codeWarn').innerHTML = list.length ? '' : `<div class="warn"><b>No codes yet.</b> Right now the terminal only opens for the owner's username, so nobody else can get in. Make your own code first, then one for each player.</div>`;
+  if (!list.length && !$('codeUser').value) $('codeUser').value = data.me.name;
+  $('codeNew').innerHTML = fresh ? `<div class="fresh">New code for <b>${esc(fresh.user)}</b>:<br><code>${esc(fresh.code)}</code>
+      <button data-act="copyCode">📋 Copy</button> <button data-act="hideCode">Done</button><br>
+      Send it to them privately. They type it into the terminal (it only works for their account). You won't see it again.</div>` : '';
+  $('codeList').innerHTML = list.length ? list.map(c => `<div class="pend"><b>${esc(c.username)}${c.account ? '' : ' <span class="tag pending">no account yet</span>'}
+      <span class="meta" style="font-weight:normal;display:block;font-size:12px;opacity:.7">${c.label ? '“' + esc(c.label) + '” · ' : ''}made by ${esc(c.created_by)} ${when(c.created_at)} · used ${c.uses}× · last ${when(c.last_used)}</span></b>
+      <button class="danger" data-act="codeRevoke" data-id="${c.id}" data-u="${esc(c.username)}">Turn off</button></div>`).join('')
+    : '';
+}
+function renderLog() {
+  if (!codes) return;
+  const q = $('logSearch').value.trim().toLowerCase(), pick = LOG_GROUPS[logFilter];
+  const rows = codes.log.filter(r => (!pick || pick(r.event)) && (!q || [r.username, r.event, r.detail, r.ip, (EVENTS[r.event] || [])[1]].join(' ').toLowerCase().includes(q)));
+  $('logList').innerHTML = rows.length ? rows.map(r => {
+    const [icon, text] = EVENTS[r.event] || ['•', r.event];
+    return `<div class="logrow${BAD.includes(r.event) ? ' bad' : ''}"><span class="when">${new Date(r.at).toLocaleString()}</span>
+      <span>${icon} <b>${r.username ? esc(r.username) : '<i style="opacity:.6">unknown</i>'}</b> · ${esc(text)}
+      <span class="meta">${esc([r.detail, r.ip && 'IP ' + r.ip].filter(Boolean).join(' · '))}</span></span></div>`;
+  }).join('') : '<div class="empty">Nothing in the log matches.</div>';
+}
+$('codeMake').onclick = async () => {
+  const username = $('codeUser').value.trim();
+  try {
+    const j = await api('/api/admin/codecreate', { username, label: $('codeLabel').value.trim(), code: $('codeOwn').value.trim() });
+    if (j.gate) TERM.set(j.gate, data.me.name); // the setup word stops working now that a code exists
+    fresh = { user: username, code: j.code };
+    ['codeUser', 'codeLabel', 'codeOwn'].forEach(id => $(id).value = '');
+    toast(`Code made for ${username}`); await load();
+  } catch (e) { toast(e.message, true); }
+};
+$('logSearch').oninput = renderLog;
+$('logRefresh').onclick = () => load();
+$('logFilters').onclick = e => {
+  const b = e.target.closest('[data-lf]'); if (!b) return;
+  logFilter = b.dataset.lf; document.querySelectorAll('#logFilters .chip').forEach(c => c.classList.toggle('on', c === b)); renderLog();
+};
 function acctRow(u) {
   const me = data.me, self = u.username.toLowerCase() === me.name.toLowerCase();
   const tags = (u.owner ? '<span class="tag owner">Owner</span>' : u.perms.length ? `<span class="tag admin">Admin · ${u.perms.length}</span>` : '')
@@ -313,6 +521,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !data) return;
   const username = b.dataset.u, a = b.dataset.act;
   const box = () => b.closest('.acct').querySelectorAll('.perms input[data-perm]');
+  if (a === 'copyCode') navigator.clipboard.writeText(fresh.code).then(() => toast('Copied'), () => prompt('Copy the code:', fresh.code));
+  if (a === 'hideCode') { fresh = null; renderCodes(); }
+  if (a === 'codeRevoke' && confirm(`Turn off this code for ${username}? If they're playing they get sent back to the terminal.`)) act('coderevoke', { id: +b.dataset.id }, `${username}'s code is off`);
   if (a === 'approve') act('approve', { username, approve: true }, `${username} can play now`);
   if (a === 'reject' && confirm(`Reject and delete ${username}'s account?`)) act('approve', { username, approve: false }, `${username} was rejected`);
   if (a === 'pwApprove' && confirm(`Change ${username}'s password to the one they requested? They'll be logged out everywhere.`)) act('pwrequest', { id: +b.dataset.id, approve: true }, `${username}'s new password is active`);
@@ -351,7 +562,12 @@ document.addEventListener('click', e => {
   if (a === 'noPerms' && confirm(`Remove all of ${username}'s admin permissions?`)) { openPerms = null; act('perms', { username, perms: [] }, `${username} is no longer an admin`); }
 });
 
-if (token) load(); else $('login').style.display = 'block';
+// nothing shows until the terminal gets a working access code
+function start() {
+  if (TERM.user() && !$('lu').value) $('lu').value = TERM.user();
+  if (token) load(); else $('login').style.display = 'block';
+}
+if (TERM.gate()) start(); else TERM.ready({ page: 'admin', server: SERVER, onOpen: start });
 </script>
 </body>
 </html>
