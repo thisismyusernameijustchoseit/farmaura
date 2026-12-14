@@ -1,5 +1,5 @@
 // Aura Farm server: Cloudflare Worker (accounts) + Durable Object (live yard) + D1 (database)
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization, x-gate', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -48,7 +48,7 @@ async function setBan(env, id, on, reason = '', mins = 0) {
 const bearer = req => (req.headers.get('authorization') || '').replace(/^Bearer /, '');
 const isAdminName = (env, name) => !!env.ADMIN_USERNAME && name.toLowerCase() === env.ADMIN_USERNAME.toLowerCase();
 // every admin power is its own permission; the owner (ADMIN_USERNAME) always has all of them
-const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'delete', 'passwords', 'admins'];
+const PERMS = ['announce', 'ban', 'reset', 'give', 'scale', 'pickup', 'powers', 'god', 'ghost', 'approve', 'delete', 'passwords', 'admins', 'codes'];
 const permsOf = (env, u) => isAdminName(env, u.username) ? [...PERMS] : String(u.perms || '').split(',').filter(p => PERMS.includes(p));
 async function getSetting(env, key) {
   try { const r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first(); return r ? r.value : null; } catch { return null; }
@@ -63,8 +63,69 @@ function dailyInfo(u) {
   return { claimed, day: claimed ? u.daily_streak : (u.daily_last === today(1) ? u.daily_streak % 7 + 1 : 1) };
 }
 
+// access codes: the terminal at the start of both pages only opens with a code made in the dashboard.
+// each code belongs to one account. codes are stored hashed, so admins only see a code once, when it's made
+const GATE_TABLES = [
+  'CREATE TABLE IF NOT EXISTS access_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, created_by TEXT NOT NULL DEFAULT \'\', last_used INTEGER NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS access_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, username TEXT NOT NULL DEFAULT \'\', event TEXT NOT NULL, detail TEXT NOT NULL DEFAULT \'\', ip TEXT NOT NULL DEFAULT \'\')',
+];
+const codeHash = (env, code) => sign(env, 'code:' + String(code).trim().toLowerCase());
+async function gateTables(env) { for (const q of GATE_TABLES) await env.DB.prepare(q).run(); }
+async function logEvent(env, req, username, event, detail = '') {
+  const ip = (req && req.headers.get('cf-connecting-ip')) || '';
+  const run = () => env.DB.prepare('INSERT INTO access_log (at, username, event, detail, ip) VALUES (?, ?, ?, ?, ?)')
+    .bind(Date.now(), String(username || '').slice(0, 32), event, String(detail).slice(0, 200), ip).run();
+  try { await run(); } catch { try { await gateTables(env); await run(); } catch {} }
+}
+async function codeCount(env) {
+  try { return (await env.DB.prepare('SELECT COUNT(*) AS n FROM access_codes').first()).n; }
+  catch { await gateTables(env).catch(() => {}); return 0; }
+}
+// gate passes look like name.codeId.expiry.signature and last 12 hours. codeId 0 is the owner's setup pass,
+// which only works until the first code exists
+async function makeGate(env, name, cid) { const body = `${String(name).toLowerCase()}.${cid}.${Date.now() + 12 * 3600e3}`; return `${body}.${await sign(env, 'gate.' + body)}`; }
+// returns why the pass doesn't work for this account, or '' when it's fine
+async function gateError(env, gate, username) {
+  const [name, cid, exp, sig] = String(gate || '').split('.');
+  if (!sig || Number(exp) < Date.now() || !same(sig, await sign(env, `gate.${name}.${cid}.${exp}`))) return 'Access code needed';
+  if (username && name !== String(username).toLowerCase()) return 'That access code belongs to a different account';
+  if (Number(cid) === 0) return isAdminName(env, name) && !await codeCount(env) ? '' : 'Access code needed';
+  try { if (!await env.DB.prepare('SELECT id FROM access_codes WHERE id = ?').bind(Number(cid)).first()) return 'That access code was turned off'; }
+  catch { return 'Access code needed'; }
+  return '';
+}
+const gateFail = msg => json({ error: msg, gate: true }, 403);
+async function gate(req, env) {
+  const { code = '', page = '' } = await req.json().catch(() => ({}));
+  const pg = page === 'admin' ? 'dashboard' : 'game', c = String(code).trim();
+  // before any codes exist, the owner's username opens the terminal so they can make the first code
+  if (!await codeCount(env)) {
+    if (c && isAdminName(env, c)) { await logEvent(env, req, c, 'gate_setup', pg); return json({ gate: await makeGate(env, c, 0), username: env.ADMIN_USERNAME, setup: true }); }
+  } else {
+    const row = c && await env.DB.prepare('SELECT * FROM access_codes WHERE code_hash = ?').bind(await codeHash(env, c)).first();
+    if (row) {
+      await env.DB.prepare('UPDATE access_codes SET uses = uses + 1, last_used = ? WHERE id = ?').bind(Date.now(), row.id).run();
+      await logEvent(env, req, row.username, 'gate_ok', pg + (row.label ? ` · code "${row.label}"` : ''));
+      return json({ gate: await makeGate(env, row.username, row.id), username: row.username });
+    }
+  }
+  await logEvent(env, req, '', 'gate_fail', `${pg} · ${c.length} characters typed`);
+  return json({ error: 'command not found' }, 404);
+}
+// what the access log says about an admin action (never includes passwords)
+function adminDetail(route, b) {
+  const yes = b.approve ? 'approved' : 'rejected';
+  return [b.username || '',
+    route === 'ban' ? (b.banned ? `banned${Number(b.mins) > 0 ? ` for ${b.mins} min` : ''}${b.reason ? `: ${b.reason}` : ''}` : 'unbanned') : '',
+    route === 'perms' ? `perms: ${(Array.isArray(b.perms) ? b.perms : []).join(', ') || 'none'}` : '',
+    route === 'approve' ? yes : '', route === 'pwrequest' ? `password request ${yes}` : '',
+    route === 'settings' ? `sign-up approval ${b.requireApproval ? 'on' : 'off'}` : ''].filter(Boolean).join(' · ');
+}
+
 async function register(req, env) {
-  const { username = '', password = '' } = await req.json().catch(() => ({}));
+  const { username = '', password = '', gate = '' } = await req.json().catch(() => ({}));
+  const ge = await gateError(env, gate, username);
+  if (ge) return gateFail(ge);
   if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) return json({ error: 'Username must be 3-16 letters, numbers or _' }, 400);
   if (password.length < 6 || password.length > 64) return json({ error: 'Password must be 6-64 characters' }, 400);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16))), pass_hash = await hashPw(password, salt);
@@ -87,6 +148,7 @@ async function register(req, env) {
       }
     } else return json({ error: 'Sign-up failed: ' + msg }, 500);
   }
+  await logEvent(env, req, username, 'register', needsApproval ? 'waiting for approval' : '');
   if (needsApproval) return json({ pending: true, message: 'Account created! An admin needs to approve it before you can play.' });
   return json({ token: await makeToken(env, { id: r.meta.last_row_id, pass_hash }) });
 }
@@ -94,7 +156,7 @@ async function register(req, env) {
 async function ensureColumns(env) {
   for (const q of ["ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 1',
     'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)',
-    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE, PW_ALTER]) {
+    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE, PW_ALTER, ...GATE_TABLES]) {
     try { await env.DB.prepare(q).run(); } catch {}
   }
 }
@@ -104,7 +166,9 @@ const PW_ALTER = "ALTER TABLE pw_requests ADD COLUMN password TEXT NOT NULL DEFA
 // a player who forgot their password asks for a new one; an admin has to approve it.
 // the new password is shown to admins in the dashboard, and deleted once the request is handled
 async function pwRequest(req, env) {
-  const { username = '', password = '', note = '' } = await req.json().catch(() => ({}));
+  const { username = '', password = '', note = '', gate = '' } = await req.json().catch(() => ({}));
+  const ge = await gateError(env, gate, username);
+  if (ge) return gateFail(ge);
   if (String(password).length < 6 || String(password).length > 64) return json({ error: 'New password must be 6-64 characters' }, 400);
   const u = await env.DB.prepare('SELECT id, username FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
   if (!u) return json({ error: 'No account with that username' }, 404);
@@ -115,21 +179,27 @@ async function pwRequest(req, env) {
       .bind(u.id, u.username, hash, salt, String(note).slice(0, 200), Date.now(), String(password)).run();
   };
   try { await save(); } catch { await env.DB.prepare(PW_TABLE).run(); await env.DB.prepare(PW_ALTER).run().catch(() => {}); await save(); }
+  await logEvent(env, req, u.username, 'pw_request');
   return json({ ok: true, message: 'Request sent! Once an admin approves it, log in with your new password.' });
 }
 async function login(req, env) {
-  const { username = '', password = '' } = await req.json().catch(() => ({}));
+  const { username = '', password = '', gate = '', page = '' } = await req.json().catch(() => ({}));
+  const ge = await gateError(env, gate, username), pg = page === 'admin' ? 'dashboard' : 'game';
+  if (ge) { await logEvent(env, req, username, 'login_blocked', `${pg} · ${ge}`); return gateFail(ge); }
   const u = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
-  if (!u || !same(u.pass_hash, await hashPw(String(password), u.salt))) return json({ error: 'Wrong username or password' }, 401);
-  if (activeBan(u)) return json({ error: banText(u) }, 403);
+  if (!u || !same(u.pass_hash, await hashPw(String(password), u.salt))) { await logEvent(env, req, username, 'login_fail', `${pg} · wrong password`); return json({ error: 'Wrong username or password' }, 401); }
+  if (activeBan(u)) { await logEvent(env, req, u.username, 'login_fail', `${pg} · banned`); return json({ error: banText(u) }, 403); }
   if (u.banned) await setBan(env, u.id, false); // timeout is over
   if (u.approved === 0) return json({ error: 'Your account is waiting for an admin to approve it' }, 403);
   if (isAdminName(env, u.username) && u.role !== 'admin') await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?").bind(u.id).run();
+  await logEvent(env, req, u.username, 'login', pg);
   return json({ token: await makeToken(env, u) });
 }
 async function withUser(req, env, fn) {
   const u = await userFromToken(env, bearer(req));
-  return u ? fn(u) : json({ error: 'Please log in again' }, 401);
+  if (!u) return json({ error: 'Please log in again' }, 401);
+  const ge = await gateError(env, req.headers.get('x-gate'), u.username);
+  return ge ? gateFail(ge) : fn(u);
 }
 
 // admin dashboard (admin.html) API
@@ -171,6 +241,48 @@ async function adminApi(req, env, u, route) {
     if ((isAdminName(env, tu.username) || permsOf(env, tu).length) && !owner) return json({ error: 'Only the owner can approve an admin\'s password change' }, 403);
     await env.DB.prepare('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?').bind(pr.pass_hash, pr.salt, tu.id).run();
     await env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op: 'kick', name: tu.username.toLowerCase(), msg: 'Your password change was approved. Log in with your new password.' }) }).catch(() => {});
+    return json({ ok: true });
+  }
+  if (route === 'codes') {
+    if (!can('codes')) return json({ error: 'You need the "Access codes" permission' }, 403);
+    await gateTables(env);
+    const codes = (await env.DB.prepare('SELECT id, username, label, created_at, created_by, last_used, uses FROM access_codes ORDER BY created_at DESC LIMIT 500').all()).results;
+    const log = (await env.DB.prepare('SELECT * FROM access_log ORDER BY id DESC LIMIT 300').all()).results;
+    const names = new Set((await env.DB.prepare('SELECT username_lower FROM users').all()).results.map(r => r.username_lower));
+    return json({ codes: codes.map(c => ({ ...c, account: names.has(c.username.toLowerCase()) })), log });
+  }
+  if (route === 'codecreate') {
+    if (!can('codes')) return json({ error: 'You need the "Access codes" permission' }, 403);
+    const who = String(body.username || '').trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(who)) return json({ error: 'Type the username the code is for (3-16 letters, numbers or _)' }, 400);
+    const first = !await codeCount(env);
+    // the very first code has to be your own, or you'd lock yourself out of this dashboard
+    if (first && who.toLowerCase() !== u.username.toLowerCase()) return json({ error: 'Make your own code first, so you don\'t lock yourself out' }, 400);
+    const words = ['maple', 'otter', 'comet', 'pixel', 'cobalt', 'ember', 'lunar', 'mango', 'nova', 'orbit', 'pebble', 'quartz', 'river', 'solar', 'tiger', 'velvet', 'willow', 'zephyr', 'falcon', 'glacier', 'harbor', 'ivory', 'jasper', 'koala'];
+    const rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+    const code = String(body.code || '').trim() || `${words[rnd(words.length)]}-${words[rnd(words.length)]}-${1000 + rnd(9000)}`;
+    if (code.length < 4 || code.length > 64 || /\s/.test(code)) return json({ error: 'Codes need 4-64 characters and no spaces' }, 400);
+    await gateTables(env);
+    let r;
+    try {
+      r = await env.DB.prepare('INSERT INTO access_codes (username, code_hash, label, created_at, created_by) VALUES (?, ?, ?, ?, ?)')
+        .bind(who, await codeHash(env, code), String(body.label || '').slice(0, 40), Date.now(), u.username).run();
+    } catch { return json({ error: 'That code is already in use, pick another' }, 409); }
+    await logEvent(env, req, u.username, 'code_created', `for ${who}${body.label ? ` · "${String(body.label).slice(0, 40)}"` : ''}`);
+    // your setup pass stops working once a code exists, so hand back a pass for your new code
+    return json({ ok: true, code, gate: first ? await makeGate(env, who, r.meta.last_row_id) : undefined });
+  }
+  if (route === 'coderevoke') {
+    if (!can('codes')) return json({ error: 'You need the "Access codes" permission' }, 403);
+    const c = await env.DB.prepare('SELECT * FROM access_codes WHERE id = ?').bind(Number(body.id) || 0).first();
+    if (!c) return json({ error: 'That code is already gone' }, 404);
+    if (c.username.toLowerCase() === u.username.toLowerCase()
+      && (await env.DB.prepare('SELECT COUNT(*) AS n FROM access_codes WHERE username = ? COLLATE NOCASE').bind(c.username).first()).n < 2)
+      return json({ error: 'That\'s your only code. Make yourself another one first' }, 400);
+    if (isAdminName(env, c.username) && !owner) return json({ error: 'Only the owner can turn off the owner\'s codes' }, 403);
+    await env.DB.prepare('DELETE FROM access_codes WHERE id = ?').bind(c.id).run();
+    await logEvent(env, req, u.username, 'code_revoked', `for ${c.username}${c.label ? ` · "${c.label}"` : ''}`);
+    await env.YARD.get(env.YARD.idFromName('main')).fetch('https://yard/internal', { method: 'POST', body: JSON.stringify({ op: 'kick', name: c.username.toLowerCase(), msg: 'Your access code was turned off.', gate: true }) }).catch(() => {});
     return json({ ok: true });
   }
   const t = name && await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(name).first();
@@ -231,11 +343,18 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (pathname === '/ws') return env.YARD.get(env.YARD.idFromName('main')).fetch(req);
+      if (pathname === '/api/gate' && req.method === 'POST') return await gate(req, env);
       if (pathname === '/api/register' && req.method === 'POST') return await register(req, env);
       if (pathname === '/api/login' && req.method === 'POST') return await login(req, env);
       if (pathname === '/api/pwrequest' && req.method === 'POST') return await pwRequest(req, env);
       if (pathname === '/api/me') return await withUser(req, env, u => json({ name: u.username, role: permsOf(env, u).length ? 'admin' : 'player', perms: permsOf(env, u), best: u.best, daily: dailyInfo(u) }));
-      if (pathname.startsWith('/api/admin/')) return await withUser(req, env, u => adminApi(req, env, u, pathname.slice(11)));
+      // every admin change goes in the access log
+      if (pathname.startsWith('/api/admin/')) return await withUser(req, env, async u => {
+        const route = pathname.slice(11), copy = req.method === 'POST' ? req.clone() : null;
+        const r = await adminApi(req, env, u, route);
+        if (copy && r.ok && !['codes', 'codecreate', 'coderevoke'].includes(route)) await logEvent(env, req, u.username, 'admin_' + route, adminDetail(route, await copy.json().catch(() => ({}))));
+        return r;
+      });
       // scores are saved through the live yard connection, which checks the recess timer
       if (pathname === '/api/daily' && req.method === 'POST') return await withUser(req, env, async u => {
         const d = dailyInfo(u);
@@ -282,6 +401,7 @@ export class Yard {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
     const u = await userFromToken(this.env, new URL(req.url).searchParams.get('token'));
     if (!u) return new Response('Unauthorized', { status: 401 });
+    if (await gateError(this.env, new URL(req.url).searchParams.get('gate'), u.username)) return new Response('Access code needed', { status: 403 });
     const old = this.byUid(u.id);
     if (old) { this.drop(old.p); this.players.delete(old.ws); try { old.ws.close(4000, 'Logged in elsewhere'); } catch {} this.from(old.p, { t: 'leave', id: u.id }); }
     const [client, ws] = Object.values(new WebSocketPair());
@@ -314,9 +434,9 @@ export class Yard {
     this.from(t.p, { t: 'leave', id: t.p.uid });
     try { t.ws.close(4001, 'Banned'); } catch {}
   }
-  async internal({ op, name, reason, until, msg }) {
+  async internal({ op, name, reason, until, msg, gate }) {
     const t = this.find(name);
-    if (t && (op === 'kick' || op === 'delete')) this.kick(t, { deleted: op === 'delete', reason, until, msg });
+    if (t && (op === 'kick' || op === 'delete')) this.kick(t, { deleted: op === 'delete', reason, until, msg, gate });
     if (t && op === 'reset') this.send(t.ws, { t: 'reset' });
     if (t && op === 'refresh') {
       const u = await this.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(t.p.uid).first();
