@@ -129,7 +129,10 @@
 <div id="term"><pre id="termOut"></pre><div class="tl"><pre id="termPs"></pre><input id="termIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="terminal"></div></div>
 <script>
 const TERM = (() => {
-  const KEY = 'auraGate', el = id => document.getElementById(id);
+  // the unlock only lives in this page's memory: every reload, new tab or saved login starts at the terminal again
+  const el = id => document.getElementById(id);
+  let pass = {};
+  try { sessionStorage.removeItem('auraGate'); } catch {}
   const t = el('term'), out = el('termOut'), inp = el('termIn'), psEl = el('termPs');
   const PS = '<span class="u">admin@vmwareubuntu</span>:<span class="d">~</span>$ ';
   const KERNEL = '5.15.0-105-generic';
@@ -142,6 +145,36 @@ const TERM = (() => {
   const scroll = () => { t.scrollTop = t.scrollHeight; };
   let page = 'game', server = '', onOpen = null, title = document.title, hist = [], busy = false, readyGo;
   const isReady = new Promise(r => readyGo = r);
+  // what device this is, for the access log: make and model, system, browser and screen size.
+  // browsers never share the name someone gave their device (like "Sam's iPhone"), so that can't be recorded
+  const MAKERS = [[/^SM-|^Galaxy/i, 'Samsung'], [/^Pixel/i, 'Google'], [/^(Redmi|POCO|Mi |M2\d{3})/i, 'Xiaomi'], [/^(CPH|OPPO)/i, 'OPPO'],
+    [/^(V2\d{3}|vivo)/i, 'vivo'], [/^RMX/i, 'realme'], [/^OnePlus/i, 'OnePlus'], [/^(moto|XT\d)/i, 'Motorola'], [/^HUAWEI/i, 'Huawei'],
+    [/^(Nokia|TA-\d)/i, 'Nokia'], [/^(LM-|LG)/i, 'LG'], [/^(KF|Kindle)/i, 'Amazon'], [/^Lenovo/i, 'Lenovo']];
+  function guessDevice(model = '', pv = '') {
+    const ua = navigator.userAgent, m = r => (ua.match(r) || [])[1] || '';
+    let hw = 'Unknown device', os = '';
+    if (/iPhone/.test(ua)) { hw = 'Apple iPhone'; os = 'iOS ' + m(/OS (\d+[_\d]*)/).replace(/_/g, '.'); }
+    else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) { hw = 'Apple iPad'; os = 'iPadOS ' + (m(/OS (\d+[_\d]*)/) || m(/Version\/([\d.]+)/)).replace(/_/g, '.'); }
+    else if (/Macintosh/.test(ua)) { hw = 'Apple Mac'; os = 'macOS'; }
+    else if (/Android/.test(ua)) {
+      // newer Chrome hides the model in the browser string ("K"), so it comes from the model hint instead
+      const name = (model || m(/Android [\d.]+; ([^;)]+?)(?: Build\/|\))/)).trim();
+      const maker = name && name !== 'K' && (MAKERS.find(([r]) => r.test(name)) || [])[1];
+      hw = !name || name === 'K' ? 'Android device' : (maker && !name.toLowerCase().startsWith(maker.toLowerCase()) ? maker + ' ' : '') + name;
+      os = 'Android ' + (pv.split('.')[0] || m(/Android ([\d.]+)/));
+    }
+    else if (/CrOS/.test(ua)) { hw = 'Chromebook'; os = 'ChromeOS'; }
+    else if (/Windows/.test(ua)) { hw = 'Windows PC'; os = parseInt(pv) >= 13 ? 'Windows 11' : 'Windows'; }
+    else if (/Linux/.test(ua)) { hw = 'Linux PC'; os = 'Linux'; }
+    const br = /Edg/.test(ua) ? 'Edge' : /OPR|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
+      : /CriOS|Chrome/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : '';
+    return [hw, os.trim(), br, `${screen.width}x${screen.height}`].filter(Boolean).join(' | ').replace(/[^\x20-\x7e]/g, '');
+  }
+  let dev = guessDevice();
+  const uad = navigator.userAgentData;
+  const devReady = uad && uad.getHighEntropyValues
+    ? uad.getHighEntropyValues(['model', 'platformVersion']).then(v => { dev = guessDevice(v.model, v.platformVersion); }).catch(() => {})
+    : Promise.resolve();
 
   function banner() {
     const last = new Date(Date.now() - 864e5 - Math.random() * 864e5 * 2);
@@ -177,17 +210,17 @@ const TERM = (() => {
     // anything else might be an access code. If it isn't, it's just a command that doesn't exist
     if (args.length || cmd.length > 64) return say(`${cmd}: command not found`);
     busy = true; psEl.style.visibility = 'hidden';
-    await isReady;
+    await isReady; await devReady;
     let j = null;
     try {
       if (server) {
-        const r = await fetch(server + '/api/gate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: cmd, page }) });
+        const r = await fetch(server + '/api/gate', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': dev }, body: JSON.stringify({ code: cmd, page }) });
         if (r.ok) j = await r.json();
       }
     } catch {}
     busy = false; psEl.style.visibility = '';
     if (!j || !j.gate) return say(`${cmd}: command not found`);
-    sessionStorage.setItem(KEY, JSON.stringify({ gate: j.gate, user: j.username || '' }));
+    pass = { gate: j.gate, user: j.username || '' };
     close();
     if (onOpen) onOpen(j);
   }
@@ -208,16 +241,17 @@ const TERM = (() => {
     t.style.display = 'block'; inp.focus();
   }
   function close() { t.style.display = 'none'; out.innerHTML = ''; hist = []; document.title = title; }
-  const saved = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
   return {
     // the page calls this once it knows its server; codes typed before then wait for it
     ready(o) { page = o.page; server = o.server; onOpen = o.onOpen; readyGo(); },
     skip() { if (t.style.display === 'block') close(); readyGo(); },
-    show, gate: () => saved().gate || '', user: () => saved().user || '',
-    set: (gate, user) => sessionStorage.setItem(KEY, JSON.stringify({ gate, user })),
-    forget: () => sessionStorage.removeItem(KEY),
+    show, gate: () => pass.gate || '', user: () => pass.user || '', device: () => dev,
+    set: (gate, user) => { pass = { gate, user }; },
+    forget: () => { pass = {}; },
   };
 })();
+// coming back with the back button can restore an unlocked page from the browser's memory, so load it fresh
+addEventListener('pageshow', e => { if (e.persisted && !window.__auraDev) location.reload(); });
 // show it straight away, before the rest of the page loads
 if (!TERM.gate() && !window.__auraDev) TERM.show();
 </script>
@@ -1851,7 +1885,7 @@ function applyPending() {
 async function api(path, body) {
   const r = await fetch(SERVER + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'content-type': 'application/json', 'x-gate': TERM.gate(), ...(NET.token ? { authorization: 'Bearer ' + NET.token } : {}) },
+    headers: { 'content-type': 'application/json', 'x-gate': TERM.gate(), 'x-device': TERM.device(), ...(NET.token ? { authorization: 'Bearer ' + NET.token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
@@ -1860,12 +1894,11 @@ async function api(path, body) {
   return j;
 }
 // the access code stopped working (expired after 12 hours or turned off): back to the terminal.
-// a code for a different account just means logging in with the right account
+// a code for a different account just drops the saved login, and the login screen shows the error
 function gateLost(msg, path) {
-  const other = /different account/i.test(msg);
-  if (window.__auraDev || (other && /^\/api\/(login|register|pwrequest)$/.test(path))) return;
-  if (other) localStorage.removeItem('auraToken'); else TERM.forget();
-  location.reload();
+  if (window.__auraDev) return;
+  if (/different account/i.test(msg)) { localStorage.removeItem('auraToken'); NET.token = null; return; }
+  TERM.forget(); location.reload();
 }
 const send = m => { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); };
 const audience = range => npcs.filter(n => n.g.position.distanceTo(player.g.position) < range).length
