@@ -1,5 +1,5 @@
 // Aura Farm server: Cloudflare Worker (accounts) + Durable Object (live yard) + D1 (database)
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization, x-gate', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization, x-gate, x-device', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', ...CORS } });
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -66,28 +66,43 @@ function dailyInfo(u) {
 // access codes: the terminal at the start of both pages only opens with a code made in the dashboard.
 // each code belongs to one account. codes are stored hashed, so admins only see a code once, when it's made
 const GATE_TABLES = [
-  'CREATE TABLE IF NOT EXISTS access_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, created_by TEXT NOT NULL DEFAULT \'\', last_used INTEGER NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0)',
-  'CREATE TABLE IF NOT EXISTS access_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, username TEXT NOT NULL DEFAULT \'\', event TEXT NOT NULL, detail TEXT NOT NULL DEFAULT \'\', ip TEXT NOT NULL DEFAULT \'\')',
+  'CREATE TABLE IF NOT EXISTS access_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, created_by TEXT NOT NULL DEFAULT \'\', last_used INTEGER NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0, last_device TEXT NOT NULL DEFAULT \'\')',
+  'CREATE TABLE IF NOT EXISTS access_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, username TEXT NOT NULL DEFAULT \'\', event TEXT NOT NULL, detail TEXT NOT NULL DEFAULT \'\', ip TEXT NOT NULL DEFAULT \'\', device TEXT NOT NULL DEFAULT \'\')',
 ];
+// for databases made before devices were recorded
+const GATE_ALTERS = ["ALTER TABLE access_log ADD COLUMN device TEXT NOT NULL DEFAULT ''", "ALTER TABLE access_codes ADD COLUMN last_device TEXT NOT NULL DEFAULT ''"];
 const codeHash = (env, code) => sign(env, 'code:' + String(code).trim().toLowerCase());
-async function gateTables(env) { for (const q of GATE_TABLES) await env.DB.prepare(q).run(); }
+async function gateTables(env) {
+  for (const q of GATE_TABLES) await env.DB.prepare(q).run();
+  for (const q of GATE_ALTERS) await env.DB.prepare(q).run().catch(() => {});
+}
+// the page works out the device (make, model, system, browser) and sends it as x-device.
+// if it's missing, fall back to the raw browser string
+function deviceOf(req) {
+  if (!req) return '';
+  const d = (req.headers.get('x-device') || '').replace(/[^\x20-\x7e]/g, '').trim();
+  return (d || 'unknown device · ' + (req.headers.get('user-agent') || '')).slice(0, 160);
+}
 async function logEvent(env, req, username, event, detail = '') {
   const ip = (req && req.headers.get('cf-connecting-ip')) || '';
-  const run = () => env.DB.prepare('INSERT INTO access_log (at, username, event, detail, ip) VALUES (?, ?, ?, ?, ?)')
-    .bind(Date.now(), String(username || '').slice(0, 32), event, String(detail).slice(0, 200), ip).run();
+  const run = () => env.DB.prepare('INSERT INTO access_log (at, username, event, detail, ip, device) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(Date.now(), String(username || '').slice(0, 32), event, String(detail).slice(0, 200), ip, deviceOf(req)).run();
   try { await run(); } catch { try { await gateTables(env); await run(); } catch {} }
 }
 async function codeCount(env) {
   try { return (await env.DB.prepare('SELECT COUNT(*) AS n FROM access_codes').first()).n; }
   catch { await gateTables(env).catch(() => {}); return 0; }
 }
-// gate passes look like name.codeId.expiry.signature and last 12 hours. codeId 0 is the owner's setup pass,
-// which only works until the first code exists
-async function makeGate(env, name, cid) { const body = `${String(name).toLowerCase()}.${cid}.${Date.now() + 12 * 3600e3}`; return `${body}.${await sign(env, 'gate.' + body)}`; }
+// gate passes look like name.codeId.expiry.browserTag.signature and last 12 hours. codeId 0 is the owner's setup pass,
+// which only works until the first code exists. browserTag ties the pass to the browser that typed the code,
+// so a copied pass is useless anywhere else
+const browserTag = async (env, req) => (await sign(env, 'ua:' + (req.headers.get('user-agent') || ''))).replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
+async function makeGate(env, req, name, cid) { const body = `${String(name).toLowerCase()}.${cid}.${Date.now() + 12 * 3600e3}.${await browserTag(env, req)}`; return `${body}.${await sign(env, 'gate.' + body)}`; }
 // returns why the pass doesn't work for this account, or '' when it's fine
-async function gateError(env, gate, username) {
-  const [name, cid, exp, sig] = String(gate || '').split('.');
-  if (!sig || Number(exp) < Date.now() || !same(sig, await sign(env, `gate.${name}.${cid}.${exp}`))) return 'Access code needed';
+async function gateError(env, req, gate, username) {
+  const [name, cid, exp, tag, sig] = String(gate || '').split('.');
+  if (!sig || Number(exp) < Date.now() || !same(sig, await sign(env, `gate.${name}.${cid}.${exp}.${tag}`))) return 'Access code needed';
+  if (!same(tag, await browserTag(env, req))) return 'Access code needed';
   if (username && name !== String(username).toLowerCase()) return 'That access code belongs to a different account';
   if (Number(cid) === 0) return isAdminName(env, name) && !await codeCount(env) ? '' : 'Access code needed';
   try { if (!await env.DB.prepare('SELECT id FROM access_codes WHERE id = ?').bind(Number(cid)).first()) return 'That access code was turned off'; }
@@ -100,13 +115,14 @@ async function gate(req, env) {
   const pg = page === 'admin' ? 'dashboard' : 'game', c = String(code).trim();
   // before any codes exist, the owner's username opens the terminal so they can make the first code
   if (!await codeCount(env)) {
-    if (c && isAdminName(env, c)) { await logEvent(env, req, c, 'gate_setup', pg); return json({ gate: await makeGate(env, c, 0), username: env.ADMIN_USERNAME, setup: true }); }
+    if (c && isAdminName(env, c)) { await logEvent(env, req, c, 'gate_setup', pg); return json({ gate: await makeGate(env, req, c, 0), username: env.ADMIN_USERNAME, setup: true }); }
   } else {
     const row = c && await env.DB.prepare('SELECT * FROM access_codes WHERE code_hash = ?').bind(await codeHash(env, c)).first();
     if (row) {
-      await env.DB.prepare('UPDATE access_codes SET uses = uses + 1, last_used = ? WHERE id = ?').bind(Date.now(), row.id).run();
+      const used = () => env.DB.prepare('UPDATE access_codes SET uses = uses + 1, last_used = ?, last_device = ? WHERE id = ?').bind(Date.now(), deviceOf(req), row.id).run();
+      try { await used(); } catch { await gateTables(env); await used(); }
       await logEvent(env, req, row.username, 'gate_ok', pg + (row.label ? ` · code "${row.label}"` : ''));
-      return json({ gate: await makeGate(env, row.username, row.id), username: row.username });
+      return json({ gate: await makeGate(env, req, row.username, row.id), username: row.username });
     }
   }
   await logEvent(env, req, '', 'gate_fail', `${pg} · ${c.length} characters typed`);
@@ -124,7 +140,7 @@ function adminDetail(route, b) {
 
 async function register(req, env) {
   const { username = '', password = '', gate = '' } = await req.json().catch(() => ({}));
-  const ge = await gateError(env, gate, username);
+  const ge = await gateError(env, req, gate, username);
   if (ge) return gateFail(ge);
   if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) return json({ error: 'Username must be 3-16 letters, numbers or _' }, 400);
   if (password.length < 6 || password.length > 64) return json({ error: 'Password must be 6-64 characters' }, 400);
@@ -156,7 +172,7 @@ async function register(req, env) {
 async function ensureColumns(env) {
   for (const q of ["ALTER TABLE users ADD COLUMN perms TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN approved INTEGER NOT NULL DEFAULT 1',
     'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)',
-    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE, PW_ALTER, ...GATE_TABLES]) {
+    "ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''", 'ALTER TABLE users ADD COLUMN ban_until INTEGER NOT NULL DEFAULT 0', PW_TABLE, PW_ALTER, ...GATE_TABLES, ...GATE_ALTERS]) {
     try { await env.DB.prepare(q).run(); } catch {}
   }
 }
@@ -167,7 +183,7 @@ const PW_ALTER = "ALTER TABLE pw_requests ADD COLUMN password TEXT NOT NULL DEFA
 // the new password is shown to admins in the dashboard, and deleted once the request is handled
 async function pwRequest(req, env) {
   const { username = '', password = '', note = '', gate = '' } = await req.json().catch(() => ({}));
-  const ge = await gateError(env, gate, username);
+  const ge = await gateError(env, req, gate, username);
   if (ge) return gateFail(ge);
   if (String(password).length < 6 || String(password).length > 64) return json({ error: 'New password must be 6-64 characters' }, 400);
   const u = await env.DB.prepare('SELECT id, username FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
@@ -184,7 +200,7 @@ async function pwRequest(req, env) {
 }
 async function login(req, env) {
   const { username = '', password = '', gate = '', page = '' } = await req.json().catch(() => ({}));
-  const ge = await gateError(env, gate, username), pg = page === 'admin' ? 'dashboard' : 'game';
+  const ge = await gateError(env, req, gate, username), pg = page === 'admin' ? 'dashboard' : 'game';
   if (ge) { await logEvent(env, req, username, 'login_blocked', `${pg} · ${ge}`); return gateFail(ge); }
   const u = await env.DB.prepare('SELECT * FROM users WHERE username_lower = ?').bind(String(username).toLowerCase()).first();
   if (!u || !same(u.pass_hash, await hashPw(String(password), u.salt))) { await logEvent(env, req, username, 'login_fail', `${pg} · wrong password`); return json({ error: 'Wrong username or password' }, 401); }
@@ -198,7 +214,7 @@ async function login(req, env) {
 async function withUser(req, env, fn) {
   const u = await userFromToken(env, bearer(req));
   if (!u) return json({ error: 'Please log in again' }, 401);
-  const ge = await gateError(env, req.headers.get('x-gate'), u.username);
+  const ge = await gateError(env, req, req.headers.get('x-gate'), u.username);
   return ge ? gateFail(ge) : fn(u);
 }
 
@@ -246,7 +262,7 @@ async function adminApi(req, env, u, route) {
   if (route === 'codes') {
     if (!can('codes')) return json({ error: 'You need the "Access codes" permission' }, 403);
     await gateTables(env);
-    const codes = (await env.DB.prepare('SELECT id, username, label, created_at, created_by, last_used, uses FROM access_codes ORDER BY created_at DESC LIMIT 500').all()).results;
+    const codes = (await env.DB.prepare('SELECT id, username, label, created_at, created_by, last_used, uses, last_device FROM access_codes ORDER BY created_at DESC LIMIT 500').all()).results;
     const log = (await env.DB.prepare('SELECT * FROM access_log ORDER BY id DESC LIMIT 300').all()).results;
     const names = new Set((await env.DB.prepare('SELECT username_lower FROM users').all()).results.map(r => r.username_lower));
     return json({ codes: codes.map(c => ({ ...c, account: names.has(c.username.toLowerCase()) })), log });
@@ -270,7 +286,7 @@ async function adminApi(req, env, u, route) {
     } catch { return json({ error: 'That code is already in use, pick another' }, 409); }
     await logEvent(env, req, u.username, 'code_created', `for ${who}${body.label ? ` · "${String(body.label).slice(0, 40)}"` : ''}`);
     // your setup pass stops working once a code exists, so hand back a pass for your new code
-    return json({ ok: true, code, gate: first ? await makeGate(env, who, r.meta.last_row_id) : undefined });
+    return json({ ok: true, code, gate: first ? await makeGate(env, req, who, r.meta.last_row_id) : undefined });
   }
   if (route === 'coderevoke') {
     if (!can('codes')) return json({ error: 'You need the "Access codes" permission' }, 403);
@@ -401,7 +417,7 @@ export class Yard {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
     const u = await userFromToken(this.env, new URL(req.url).searchParams.get('token'));
     if (!u) return new Response('Unauthorized', { status: 401 });
-    if (await gateError(this.env, new URL(req.url).searchParams.get('gate'), u.username)) return new Response('Access code needed', { status: 403 });
+    if (await gateError(this.env, req, new URL(req.url).searchParams.get('gate'), u.username)) return new Response('Access code needed', { status: 403 });
     const old = this.byUid(u.id);
     if (old) { this.drop(old.p); this.players.delete(old.ws); try { old.ws.close(4000, 'Logged in elsewhere'); } catch {} this.from(old.p, { t: 'leave', id: u.id }); }
     const [client, ws] = Object.values(new WebSocketPair());
